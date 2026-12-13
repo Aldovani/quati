@@ -170,6 +170,7 @@ pub fn reload_on_crash(webview: &Webview) {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                 args.ProcessFailedKind(&mut kind)?;
+                crate::diag!("barra: processo falhou (tipo {})", kind.0);
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
                     restart_app(&app);
                 } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
@@ -192,10 +193,14 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
     {
         let (app, id, watch) = (app.clone(), id.clone(), watch.clone());
         let _ = webview.with_webview(move |pw| unsafe {
-            let Some(core) = core(&pw) else { return };
+            let Some(core) = core(&pw) else {
+                crate::diag!("conta {id}: vigia sem ICoreWebView2");
+                return;
+            };
             if let Ok(c8) = core.cast::<ICoreWebView2_8>() {
                 let _ = c8.SetIsMuted(muted);
             }
+            crate::diag!("conta {id}: vigia ligado");
             let mut token = 0i64;
 
             // Início de navegação.
@@ -213,7 +218,9 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
                         if let Some(args) = args {
                             let mut uri = PWSTR::null();
                             if args.Uri(&mut uri).is_ok() {
-                                *watch.last_uri.lock().unwrap() = take_pwstr(uri);
+                                let uri = take_pwstr(uri);
+                                crate::diag!("conta {id}: navegando para {}", crate::diagnostico::host(&uri));
+                                *watch.last_uri.lock().unwrap() = uri;
                             }
                         }
                         emit_status(&app, &id, "loading", None);
@@ -235,6 +242,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
                         }
                         let mut ok = BOOL(0);
                         args.IsSuccess(&mut ok)?;
+                        crate::diag!("conta {id}: navegação terminou ({})", if ok.as_bool() { "ok" } else { "erro" });
                         if ok.as_bool() {
                             watch.attempts.store(0, SeqCst);
                             emit_status(&app, &id, "ok", None);
@@ -271,6 +279,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
                         let Some(args) = args else { return Ok(()) };
                         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                         args.ProcessFailedKind(&mut kind)?;
+                        crate::diag!("conta {id}: processo falhou (tipo {})", kind.0);
                         match kind {
                             COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
                                 emit_status(&app, &id, "crashed", Some("navegador interno fechou, reiniciando o app".into()));

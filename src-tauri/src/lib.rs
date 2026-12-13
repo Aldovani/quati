@@ -25,6 +25,7 @@ mod atalhos;
 mod atualizacao;
 mod backup;
 mod celular;
+mod diagnostico;
 mod disponibilidade;
 mod historico;
 mod janela;
@@ -446,14 +447,29 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
     let opener_app = app.clone();
     let account_id = acc.id.clone();
 
+    let sessao = lives::sessao(acc);
+    diag!(
+        "conta {}: criando ({}, sessão {})",
+        acc.id,
+        diagnostico::host(url.as_str()),
+        if sessao == acc.id { "própria" } else { sessao.as_str() }
+    );
+
     #[allow(unused_mut)]
-    let mut builder = WebviewBuilder::new(webview_label(&acc.id), WebviewUrl::External(url))
-        .initialization_script_for_all_frames(keepalive_js(acc.economia))
-        .initialization_script_for_all_frames(atalhos::SCRIPT)
-        .initialization_script(jogo::script())
-        // Novas janelas: login e o próprio jogo abrem dentro do app (com a sessão
-        // da conta); links para outros sites abrem no navegador padrão.
-        .on_new_window(move |target, _| {
+    let mut builder = WebviewBuilder::new(webview_label(&acc.id), WebviewUrl::External(url));
+    if !diagnostico::ligada("sem-scripts") {
+        builder = builder
+            .initialization_script_for_all_frames(keepalive_js(acc.economia))
+            .initialization_script_for_all_frames(atalhos::SCRIPT)
+            .initialization_script(jogo::script());
+        if let Some(site) = lives::site(&acc.url) {
+            builder = builder.initialization_script(site.script());
+        }
+    }
+    // Novas janelas: login e o próprio jogo abrem dentro do app (com a sessão
+    // da conta); links para outros sites abrem no navegador padrão.
+    if !diagnostico::ligada("sem-janelas") {
+        builder = builder.on_new_window(move |target, _| {
             // Atalho de teclado apertado dentro da conta (ver atalhos.js).
             if let Some(atalho) = atalhos::from_url(&target) {
                 if let Some(atalho) = atalho {
@@ -462,9 +478,9 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
                 return NewWindowResponse::Deny;
             }
             let external = links::open_externally(&game_url, &target);
-            #[cfg(debug_assertions)]
-            eprintln!(
-                "[idle-deck] nova janela {target} -> {}",
+            diag!(
+                "conta {account_id}: janela nova {} -> {}",
+                diagnostico::host(target.as_str()),
                 if external { "navegador padrão" } else { "dentro do app" }
             );
             if external {
@@ -476,19 +492,23 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
                 NewWindowResponse::Allow
             }
         });
-
-    if let Some(site) = lives::site(&acc.url) {
-        builder = builder.initialization_script(site.script());
     }
 
     // Sessão separada por conta: cookies, localStorage e IndexedDB próprios.
     // Lives da Twitch e da Kick: uma sessão por site (login único).
-    let sessao = lives::sessao(acc);
     #[cfg(target_os = "windows")]
     {
-        builder = builder
-            .profile_identifier(profile_id(&sessao))
-            .additional_browser_args(win::BROWSER_ARGS);
+        if diagnostico::ligada("sem-perfil") {
+            // Diagnóstico: pasta de dados própria (outro navegador por conta).
+            let data_dir = app.state::<AppState>().sessions_dir.join(&sessao);
+            fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+            builder = builder.data_directory(data_dir);
+        } else {
+            builder = builder.profile_identifier(profile_id(&sessao));
+        }
+        if !diagnostico::ligada("sem-args") {
+            builder = builder.additional_browser_args(win::BROWSER_ARGS);
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -507,15 +527,24 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
         builder = builder.data_directory(data_dir);
     }
 
+    diag!("conta {}: chamando add_child", acc.id);
     let webview = window
         .add_child(
             builder,
             LogicalPosition::new(CHROME_INICIAL.left + GAP, CHROME_INICIAL.top + GAP),
             LogicalSize::new(200.0, 200.0),
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| {
+            diag!("conta {}: add_child falhou: {e}", acc.id);
+            e.to_string()
+        })?;
+    diag!("conta {}: webview criado", acc.id);
 
-    platform::attach_watchdog(app.clone(), &webview, acc.id.clone(), acc.muted);
+    if diagnostico::ligada("sem-vigia") {
+        diag!("conta {}: vigia desligado (diagnóstico)", acc.id);
+    } else {
+        platform::attach_watchdog(app.clone(), &webview, acc.id.clone(), acc.muted);
+    }
     if let Some(scheduler) = app.try_state::<Scheduler>() {
         scheduler.touch(&acc.id);
     }
@@ -1439,6 +1468,7 @@ pub fn run() {
         .setup(|app| {
             if let Ok(dir) = app.path().app_log_dir() {
                 registro::iniciar(&dir);
+                diagnostico::carregar(&dir);
             }
             renomear::migrar_autostart(app.handle());
             let config_dir = app.path().app_config_dir()?;
@@ -1479,7 +1509,9 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             uso::start(app.handle().clone(), sessions_dir.clone());
             #[cfg(any(target_os = "windows", target_os = "macos"))]
-            uso_nativo::start(app.handle().clone());
+            if !diagnostico::ligada("sem-medicao") {
+                uso_nativo::start(app.handle().clone());
+            }
             app.manage(AppState {
                 accounts: Mutex::new(accounts.clone()),
                 settings: Mutex::new(settings),
@@ -1517,7 +1549,7 @@ pub fn run() {
                 WebviewBuilder::new("toolbar", WebviewUrl::App("index.html".into()));
             // No Windows todas as views dividem o navegador e precisam dos mesmos argumentos.
             #[cfg(target_os = "windows")]
-            {
+            if !diagnostico::ligada("sem-args") {
                 toolbar_builder = toolbar_builder.additional_browser_args(win::BROWSER_ARGS);
             }
             let toolbar = window.add_child(

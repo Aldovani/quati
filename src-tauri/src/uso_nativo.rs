@@ -40,7 +40,9 @@ pub fn start(app: AppHandle) {
                 .filter(|a| !a.paused)
                 .map(|a| a.id.clone())
                 .collect();
+            crate::diag!("medição: lendo {} contas", ativas.len());
             let contas = platform::pids_das_contas(&app, &ativas);
+            crate::diag!("medição: processos lidos");
             let agora = Instant::now();
             let dt_ns = quando.map(|t| agora.duration_since(t).as_nanos() as f64);
             quando = Some(agora);
