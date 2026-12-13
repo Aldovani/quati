@@ -30,7 +30,7 @@ fn agora() -> String {
 
 /// Pasta dos logs. Antes de o app saber a pasta dele (pânico logo no início),
 /// usa a pasta temporária.
-fn pasta() -> PathBuf {
+pub(crate) fn pasta() -> PathBuf {
     PASTA.get().cloned().unwrap_or_else(std::env::temp_dir)
 }
 

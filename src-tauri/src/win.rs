@@ -411,14 +411,24 @@ pub fn pids_das_contas(app: &AppHandle, ids: &[String]) -> HashMap<String, Vec<u
 
 /// Processos de página e os ids dos frames que rodam em cada um.
 unsafe fn renderers(colecao: &ICoreWebView2ProcessExtendedInfoCollection) -> Vec<(u32, Vec<u32>)> {
+    // Diagnóstico: cada passo nas primeiras leituras.
+    static LEITURAS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let detalhe = LEITURAS.fetch_add(1, SeqCst) < 3;
+    macro_rules! passo {
+        ($($a:tt)*) => { if detalhe { crate::diag!($($a)*); } };
+    }
     let mut lista = Vec::new();
     let mut n = 0u32;
     if unsafe { colecao.Count(&mut n) }.is_err() {
         return lista;
     }
+    passo!("lista: {n} processos");
     for i in 0..n {
+        passo!("lista[{i}]: GetValueAtIndex");
         let Ok(ext) = (unsafe { colecao.GetValueAtIndex(i) }) else { continue };
+        passo!("lista[{i}]: ProcessInfo");
         let Ok(info) = (unsafe { ext.ProcessInfo() }) else { continue };
+        passo!("lista[{i}]: Kind e ProcessId");
         let mut kind = COREWEBVIEW2_PROCESS_KIND::default();
         let mut pid = 0i32;
         if unsafe { info.Kind(&mut kind) }.is_err()
@@ -429,18 +439,25 @@ unsafe fn renderers(colecao: &ICoreWebView2ProcessExtendedInfoCollection) -> Vec
             continue;
         }
         let mut frames = Vec::new();
-        if let Ok(it) = unsafe { ext.AssociatedFrameInfos() }.and_then(|c| unsafe { c.GetIterator() }) {
+        passo!("lista[{i}]: página, pid {pid}: AssociatedFrameInfos");
+        let colecao_frames = unsafe { ext.AssociatedFrameInfos() };
+        passo!("lista[{i}]: GetIterator ({})", if colecao_frames.is_ok() { "ok" } else { "erro" });
+        if let Ok(it) = colecao_frames.and_then(|c| unsafe { c.GetIterator() }) {
             loop {
                 let mut tem = BOOL(0);
+                passo!("lista[{i}]: HasCurrent");
                 if unsafe { it.HasCurrent(&mut tem) }.is_err() || !tem.as_bool() {
                     break;
                 }
+                passo!("lista[{i}]: GetCurrent");
                 if let Ok(f2) = unsafe { it.GetCurrent() }.and_then(|f| f.cast::<ICoreWebView2FrameInfo2>()) {
                     let mut id = 0u32;
+                    passo!("lista[{i}]: FrameId do quadro");
                     if unsafe { f2.FrameId(&mut id) }.is_ok() {
                         frames.push(id);
                     }
                 }
+                passo!("lista[{i}]: MoveNext");
                 let mut proximo = BOOL(0);
                 if unsafe { it.MoveNext(&mut proximo) }.is_err() || !proximo.as_bool() {
                     break;

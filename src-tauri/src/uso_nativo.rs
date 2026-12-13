@@ -11,6 +11,10 @@
 //!
 //! Se a plataforma não conseguir medir (API ausente, permissão), a conta só não
 //! mostra número.
+//!
+//! Proteção: a consulta ao navegador já derrubou o app (WebView2 158 no
+//! Windows). Cada medição deixa uma marca em arquivo enquanto roda; se o app
+//! fechar no meio, a marca fica, e a medição não liga mais nesta versão.
 
 use std::{
     collections::HashMap,
@@ -23,8 +27,22 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::{memoria::Uso, platform, AppState};
 
 const EVERY: Duration = Duration::from_secs(5);
+const MARCA: &str = "medicao-em-andamento.txt";
+
+/// Mede só se não houver marca de uma queda durante a medição nesta versão.
+/// A marca de uma versão anterior é ignorada: a nova pode ter corrigido.
+fn pode_medir(marca: Option<&str>, versao: &str) -> bool {
+    marca.is_none_or(|m| m.trim() != versao)
+}
 
 pub fn start(app: AppHandle) {
+    let versao = app.package_info().version.to_string();
+    let marca = crate::registro::pasta().join(MARCA);
+    let anterior = std::fs::read_to_string(&marca).ok();
+    if !pode_medir(anterior.as_deref(), &versao) {
+        eprintln!("[idle-deck] medição de memória e CPU desligada: o app fechou durante uma medição nesta versão");
+        return;
+    }
     thread::spawn(move || {
         // Tempo de CPU (ns) de cada processo na leitura anterior.
         let mut antes: HashMap<u32, u64> = HashMap::new();
@@ -41,7 +59,11 @@ pub fn start(app: AppHandle) {
                 .map(|a| a.id.clone())
                 .collect();
             crate::diag!("medição: lendo {} contas", ativas.len());
+            let marcou = !ativas.is_empty() && std::fs::write(&marca, &versao).is_ok();
             let contas = platform::pids_das_contas(&app, &ativas);
+            if marcou {
+                let _ = std::fs::remove_file(&marca);
+            }
             crate::diag!("medição: processos lidos");
             let agora = Instant::now();
             let dt_ns = quando.map(|t| agora.duration_since(t).as_nanos() as f64);
@@ -71,4 +93,16 @@ pub fn start(app: AppHandle) {
             let _ = app.emit("account-usage", usos);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pode_medir;
+
+    #[test]
+    fn marca_da_mesma_versao_desliga() {
+        assert!(pode_medir(None, "0.1.3"));
+        assert!(!pode_medir(Some("0.1.3\n"), "0.1.3"));
+        assert!(pode_medir(Some("0.1.2"), "0.1.3"));
+    }
 }
