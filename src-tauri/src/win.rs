@@ -363,21 +363,28 @@ pub fn pids_das_contas(app: &AppHandle, ids: &[String]) -> HashMap<String, Vec<u
         let tx_procs = (!pediu_processos).then(|| tx_procs.clone());
         pediu_processos = true;
         let pedido = wv.with_webview(move |pw| unsafe {
+            crate::diag!("medição: conta {id}: pedindo FrameId");
             if let Some(c20) = core(&pw).and_then(|c| c.cast::<ICoreWebView2_20>().ok()) {
                 let mut frame = 0u32;
                 if c20.FrameId(&mut frame).is_ok() {
+                    crate::diag!("medição: conta {id}: FrameId {frame}");
                     let _ = tx_frame.send((id, frame));
                 }
             }
             // A lista de processos é do navegador inteiro: basta pedir a uma view.
             let Some(tx_procs) = tx_procs else { return };
             let Ok(env) = pw.environment().cast::<ICoreWebView2Environment13>() else { return };
-            let _ = env.GetProcessExtendedInfos(&GetProcessExtendedInfosCompletedHandler::create(Box::new(
+            crate::diag!("medição: pedindo GetProcessExtendedInfos");
+            let r = env.GetProcessExtendedInfos(&GetProcessExtendedInfosCompletedHandler::create(Box::new(
                 move |_, colecao| {
-                    let _ = tx_procs.send(colecao.map(|c| renderers(&c)).unwrap_or_default());
+                    crate::diag!("medição: GetProcessExtendedInfos respondeu");
+                    let lista = colecao.map(|c| renderers(&c)).unwrap_or_default();
+                    crate::diag!("medição: {} processos de página", lista.len());
+                    let _ = tx_procs.send(lista);
                     Ok(())
                 },
             )));
+            crate::diag!("medição: GetProcessExtendedInfos pedido ({})", if r.is_ok() { "ok" } else { "erro" });
         });
         if pedido.is_ok() {
             pedidos += 1;
