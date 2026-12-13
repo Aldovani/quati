@@ -17,6 +17,7 @@ import {
   Copy,
   Cpu,
   Download,
+  FolderOpen,
   Ellipsis,
   ExternalLink,
   Focus,
@@ -156,6 +157,7 @@ const ICONS = {
   copy: Copy,
   cpu: Cpu,
   download: Download,
+  folder: FolderOpen,
   ellipsis: Ellipsis,
   "external-link": ExternalLink,
   globe: Globe,
@@ -2616,6 +2618,10 @@ configAtualizar.addEventListener("click", async () => {
   } finally {
     configAtualizar.disabled = false;
   }
+});
+
+$<HTMLButtonElement>("config-registros").addEventListener("click", () => {
+  invoke("abrir_registros").catch((e) => console.error("abrir registros:", e));
 });
 
 // ------------------------------------------------------------ janela (barra de título própria)
