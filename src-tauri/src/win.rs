@@ -378,7 +378,9 @@ pub fn pids_das_contas(app: &AppHandle, ids: &[String]) -> HashMap<String, Vec<u
             let r = env.GetProcessExtendedInfos(&GetProcessExtendedInfosCompletedHandler::create(Box::new(
                 move |_, colecao| {
                     crate::diag!("medição: GetProcessExtendedInfos respondeu");
-                    let lista = colecao.map(|c| renderers(&c)).unwrap_or_default();
+                    let lista = colecao
+                        .map(|c| crate::uso_nativo::trecho_arriscado(|| renderers(&c)))
+                        .unwrap_or_default();
                     crate::diag!("medição: {} processos de página", lista.len());
                     let _ = tx_procs.send(lista);
                     Ok(())
@@ -440,9 +442,14 @@ unsafe fn renderers(colecao: &ICoreWebView2ProcessExtendedInfoCollection) -> Vec
         }
         let mut frames = Vec::new();
         passo!("lista[{i}]: página, pid {pid}: AssociatedFrameInfos");
-        let colecao_frames = unsafe { ext.AssociatedFrameInfos() };
-        passo!("lista[{i}]: GetIterator ({})", if colecao_frames.is_ok() { "ok" } else { "erro" });
-        if let Ok(it) = colecao_frames.and_then(|c| unsafe { c.GetIterator() }) {
+        // A coleção fica viva até o fim da leitura: no WebView2 158 o iterador
+        // não a segura sozinho, e o GetCurrent lia memória já liberada.
+        let Ok(colecao_frames) = (unsafe { ext.AssociatedFrameInfos() }) else {
+            lista.push((pid as u32, frames));
+            continue;
+        };
+        passo!("lista[{i}]: GetIterator");
+        if let Ok(it) = unsafe { colecao_frames.GetIterator() } {
             loop {
                 let mut tem = BOOL(0);
                 passo!("lista[{i}]: HasCurrent");
