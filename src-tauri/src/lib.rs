@@ -36,6 +36,7 @@ mod memoria;
 mod monitor;
 mod pausa;
 mod pontos;
+mod registro;
 mod renomear;
 mod resumo;
 mod retomar;
@@ -1367,6 +1368,7 @@ fn set_focus_account(app: AppHandle, id: Option<String>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    registro::instalar();
     tauri::Builder::default()
         // Abrir o app de novo só mostra a janela da instância que já está rodando
         // (duas instâncias brigariam pelas mesmas sessões).
@@ -1422,6 +1424,7 @@ pub fn run() {
             janela::janela_botoes,
             tray::abrir_com_sistema,
             atualizacao::procurar_atualizacao,
+            registro::abrir_registros,
             atualizacao::versao,
             abas::criar_aba,
             abas::renomear_aba,
@@ -1434,6 +1437,9 @@ pub fn run() {
             abas::ativar_aba
         ])
         .setup(|app| {
+            if let Ok(dir) = app.path().app_log_dir() {
+                registro::iniciar(&dir);
+            }
             renomear::migrar_autostart(app.handle());
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
