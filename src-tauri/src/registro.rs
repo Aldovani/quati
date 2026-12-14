@@ -2,8 +2,8 @@
 //! máquina onde não dá para ver o terminal (no Windows e no macOS o app
 //! instalado não tem console).
 //!
-//! Na pasta de logs do app (`app_log_dir`, no Windows
-//! `%LOCALAPPDATA%\app.idledeck.desktop\logs`):
+//! Na pasta de logs do app (`pastas::Pastas::logs`, no Windows
+//! `%APPDATA%\Quati\logs`):
 //! - `erros.log`: cada pânico do Rust (mensagem, arquivo e linha, thread) e, no
 //!   Windows, cada exceção nativa que derrubaria o processo (código e módulo).
 //! - `quati.log` (só no Windows instalado): tudo que o app escreve com

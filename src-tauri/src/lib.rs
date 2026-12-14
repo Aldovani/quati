@@ -34,6 +34,7 @@ mod links;
 mod lives;
 mod memoria;
 mod monitor;
+mod pastas;
 mod pausa;
 mod pontos;
 mod registro;
@@ -486,7 +487,9 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
     let sessao = lives::sessao(acc);
     #[cfg(target_os = "windows")]
     {
+        // Um navegador só para todas as contas, na pasta do app (ver `pastas.rs`).
         builder = builder
+            .data_directory(pastas::get().navegador.clone())
             .profile_identifier(profile_id(&sessao))
             .additional_browser_args(win::BROWSER_ARGS);
     }
@@ -1437,12 +1440,16 @@ pub fn run() {
             abas::ativar_aba
         ])
         .setup(|app| {
-            if let Ok(dir) = app.path().app_log_dir() {
-                registro::iniciar(&dir);
+            // Antes de tudo: as pastas com o nome do app (move as antigas).
+            let mudanca = pastas::preparar(app.handle())?;
+            let pastas = pastas::get();
+            registro::iniciar(&pastas.logs);
+            for linha in mudanca {
+                eprintln!("[idle-deck] {linha}");
             }
             renomear::migrar_autostart(app.handle());
-            let config_dir = app.path().app_config_dir()?;
-            let data_dir = app.path().app_data_dir()?;
+            let config_dir = pastas.config.clone();
+            let data_dir = pastas.dados.clone();
             fs::create_dir_all(&config_dir)?;
             let sessions_dir = data_dir.join("sessions");
             fs::create_dir_all(&sessions_dir)?;
@@ -1515,6 +1522,11 @@ pub fn run() {
             #[allow(unused_mut)]
             let mut toolbar_builder =
                 WebviewBuilder::new("toolbar", WebviewUrl::App("index.html".into()));
+            // Dados do navegador na pasta do app (sem isso iriam para a do identifier).
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            {
+                toolbar_builder = toolbar_builder.data_directory(pastas.navegador.clone());
+            }
             // No Windows todas as views dividem o navegador e precisam dos mesmos argumentos.
             #[cfg(target_os = "windows")]
             {

@@ -119,16 +119,24 @@ export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/idle-deck.key)" TAURI_SIGNING_P
 
 ## Onde ficam os dados
 
-Builds de desenvolvimento (`npm run tauri dev`, `cargo build`) usam o identificador `app.idledeck.desktop.dev`,
-com pastas próprias (`...desktop.dev`), e nunca tocam nas contas do app instalado.
+As pastas têm o nome do app:
 
+| | Contas e configurações | Dados (sessões, backups, histórico) e logs |
+|---|---|---|
+| Linux | `~/.config/quati/` | `~/.local/share/quati/` (logs em `logs/`) |
+| Windows | `%APPDATA%\Quati\` | `%APPDATA%\Quati\` (navegador em `EBWebView\`, logs em `logs\`) |
+| macOS | `~/Library/Application Support/Quati/` | a mesma; logs em `~/Library/Logs/Quati/` |
 
-- Lista de contas: `~/.config/app.idledeck.desktop/accounts.json`
-- Preferências: `~/.config/app.idledeck.desktop/settings.json`
-- Sessões (logins) por conta: `~/.local/share/app.idledeck.desktop/sessions/<id>/`
-- Backups da lista de contas: `~/.local/share/app.idledeck.desktop/backups/accounts-<data em ms>.json`.
+No Windows o programa fica em `%LOCALAPPDATA%\Quati\` e os dados em `%APPDATA%\Quati\`. Até a 0.1.2 as pastas tinham o nome do identificador (`app.idledeck.desktop`); a primeira abertura de uma versão nova move tudo sozinha, com contas e logins (ver `src-tauri/src/pastas.rs`). Desinstalar no Windows marcando "apagar os dados do app" apaga também `%APPDATA%\Quati`.
+
+- Lista de contas: `accounts.json` (na pasta de contas)
+- Preferências: `settings.json` (na pasta de contas)
+- Sessões (logins) por conta: `sessions/<id>/` (Linux; no Windows e no macOS são perfis do navegador)
+- Backups da lista de contas: `backups/accounts-<data em ms>.json` (na pasta de dados).
   Para voltar uma versão manualmente: feche o app (Sair, na bandeja) e copie o backup por cima do `accounts.json`.
-- Histórico de quedas: `~/.local/share/app.idledeck.desktop/historico.json`
+- Histórico de quedas: `historico.json` (na pasta de dados)
+
+Builds de desenvolvimento (`npm run tauri dev`, `cargo build`) usam o identificador `app.idledeck.desktop.dev` e pastas próprias (`quati-dev`, `Quati-dev`), e nunca tocam nas contas do app instalado.
 
 Remover uma conta pelo app apaga também a sessão dela.
 
@@ -137,6 +145,7 @@ Remover uma conta pelo app apaga também a sessão dela.
 | Arquivo | O que faz |
 |---|---|
 | `src-tauri/src/lib.rs` | Janela, contas, layout em grade e comandos chamados pela interface |
+| `src-tauri/src/pastas.rs` | Pastas de dados com o nome do app e a mudança das pastas antigas (com testes) |
 | `src-tauri/src/linux.rs` | Watchdog do WebKitGTK: novas tentativas, crash, travamento e mudo |
 | `src-tauri/src/mac.rs` | Watchdog do macOS: App Nap, ping, sem conexão, travamento e mudo |
 | `src-tauri/src/win.rs` | Watchdog do WebView2 (Windows): mesmas funções, mais os perfis e as flags do Chromium |
