@@ -170,6 +170,7 @@ pub fn reload_on_crash(webview: &Webview) {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                 args.ProcessFailedKind(&mut kind)?;
+                eprintln!("[idle-deck] barra: processo do navegador falhou (tipo {})", kind.0);
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
                     restart_app(&app);
                 } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
@@ -271,6 +272,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
                         let Some(args) = args else { return Ok(()) };
                         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                         args.ProcessFailedKind(&mut kind)?;
+                        eprintln!("[idle-deck] conta {id}: processo do navegador falhou (tipo {})", kind.0);
                         match kind {
                             COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
                                 emit_status(&app, &id, "crashed", Some("navegador interno fechou, reiniciando o app".into()));
@@ -365,7 +367,10 @@ pub fn pids_das_contas(app: &AppHandle, ids: &[String]) -> HashMap<String, Vec<u
             let Ok(env) = pw.environment().cast::<ICoreWebView2Environment13>() else { return };
             let _ = env.GetProcessExtendedInfos(&GetProcessExtendedInfosCompletedHandler::create(Box::new(
                 move |_, colecao| {
-                    let _ = tx_procs.send(colecao.map(|c| renderers(&c)).unwrap_or_default());
+                    let lista = colecao
+                        .map(|c| crate::uso_nativo::trecho_arriscado(|| renderers(&c)))
+                        .unwrap_or_default();
+                    let _ = tx_procs.send(lista);
                     Ok(())
                 },
             )));
@@ -413,7 +418,13 @@ unsafe fn renderers(colecao: &ICoreWebView2ProcessExtendedInfoCollection) -> Vec
             continue;
         }
         let mut frames = Vec::new();
-        if let Ok(it) = unsafe { ext.AssociatedFrameInfos() }.and_then(|c| unsafe { c.GetIterator() }) {
+        // A coleção fica viva até o fim da leitura: no WebView2 158 o iterador
+        // não a segura sozinho, e o GetCurrent lia memória já liberada.
+        let Ok(colecao_frames) = (unsafe { ext.AssociatedFrameInfos() }) else {
+            lista.push((pid as u32, frames));
+            continue;
+        };
+        if let Ok(it) = unsafe { colecao_frames.GetIterator() } {
             loop {
                 let mut tem = BOOL(0);
                 if unsafe { it.HasCurrent(&mut tem) }.is_err() || !tem.as_bool() {
