@@ -936,8 +936,17 @@ button.otimizar:hover { background: color-mix(in srgb, var(--accent-soft) 70%, v
   overflow: hidden;
 }
 .prefixo:focus-within { border-color: var(--accent); }
-.prefixo #add-prefixo { color: var(--text-tertiary); white-space: nowrap; user-select: none; }
-.prefixo input { flex: 1; border: 0; background: transparent; height: 32px; padding-left: 1px; border-radius: 0; }
+.prefixo .site { color: var(--text-tertiary); white-space: nowrap; user-select: none; }
+.prefixo input { flex: 1; min-width: 0; border: 0; background: transparent; height: 32px; padding-left: 1px; border-radius: 0; }
+
+/* Fila de canais de uma live: um campo por canal, o de cima é o mais importante. */
+.canais { display: flex; flex-direction: column; gap: 6px; }
+.canal { display: flex; align-items: center; gap: 4px; }
+.canal .prefixo { flex: 1; min-width: 0; }
+.canal .tirar { width: 28px; height: 28px; padding: 0; flex-shrink: 0; color: var(--text-tertiary); }
+.canal .tirar:hover { color: var(--text-primary); }
+.mais-canal { align-self: flex-start; height: 28px; padding: 0 8px; font-size: 12px; color: var(--text-secondary); }
+.mais-canal:hover { color: var(--text-primary); }
 
 .dica-azul {
   margin: 0;

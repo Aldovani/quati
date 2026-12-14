@@ -179,6 +179,21 @@ pub fn normalizar_fila(site: Site, entradas: &[String]) -> Result<Vec<String>, S
     Ok(fila)
 }
 
+/// Live: o nome é o do canal que a página mostra (na fila, o da vez). Acerta as
+/// contas que ainda têm outro nome; devolve se mudou alguma.
+pub fn nomes_pelo_canal(contas: &mut [Account]) -> bool {
+    let mut mudou = false;
+    for acc in contas.iter_mut() {
+        if let Some((_, c)) = canal(&acc.url) {
+            if acc.name != c {
+                acc.name = c;
+                mudou = true;
+            }
+        }
+    }
+    mudou
+}
+
 /// Pasta (ou perfil) de sessão da conta: a do site para Twitch e Kick, a da
 /// própria conta para o resto.
 pub fn sessao(acc: &Account) -> String {
@@ -432,8 +447,10 @@ fn trocar_canal(app: &AppHandle, id: &str, site: Site, canal: &str) {
     let mut accounts = state.accounts.lock().unwrap();
     if let Some(acc) = accounts.iter_mut().find(|a| a.id == id) {
         acc.url = url_do_canal(site, canal);
+        acc.name = canal.to_string(); // o nome da live é o do canal da vez
         let _ = state.save(&accounts);
         drop(accounts);
+        crate::soltas::renomear(app, id, canal);
         let _ = app.emit_to("toolbar", "accounts-changed", ());
     }
 }
@@ -606,6 +623,16 @@ mod tests {
         assert_eq!(canal("https://kick.com/browse"), None);
         assert_eq!(canal("https://pokeidle.io/gaules"), None);
         assert_eq!(canal("https://nottwitch.tv/gaules"), None);
+    }
+
+    #[test]
+    fn nome_da_live_e_o_do_canal() {
+        let mut contas = vec![conta("https://www.twitch.tv/Gaules"), conta("https://pokeidle.io/")];
+        contas[0].name = "Minha live".into();
+        assert!(nomes_pelo_canal(&mut contas));
+        assert_eq!(contas[0].name, "gaules");
+        assert_eq!(contas[1].name, "a"); // jogo: o nome continua o da pessoa
+        assert!(!nomes_pelo_canal(&mut contas));
     }
 
     #[test]
