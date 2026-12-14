@@ -133,6 +133,8 @@ fn importar(
         let url = normalize_url(&c.url).map_err(|e| format!("conta \"{}\": {e}", c.name))?.to_string();
         let name: String = c.name.trim().chars().take(40).collect();
         let name = if name.is_empty() { "conta".to_string() } else { name };
+        // Live: o nome é o do canal.
+        let name = crate::lives::canal(&url).map(|(_, c)| c).unwrap_or(name);
         if existentes.iter().chain(&novas).any(|a| a.name == name && a.url == url) {
             puladas += 1;
             continue;
