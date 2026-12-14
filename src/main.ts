@@ -85,9 +85,11 @@ type Account = {
   grupo_pausada: boolean;
   /** Pausada por um horário (da conta ou do grupo). */
   auto_paused: boolean;
+  /** Live: canais em ordem de prioridade (ausente: só o canal do endereço). */
+  fila?: string[];
 };
 /** Ao vivo ou offline (null: ainda não conferiu) e pontos do canal. */
-type Live = { id: string; site: "Twitch" | "Kick"; ao_vivo: boolean | null; pontos: string };
+type Live = { id: string; site: "Twitch" | "Kick"; ao_vivo: boolean | null; pontos: string; /** Canal que a página mostra. */ canal: string };
 type Aba = { id: string; nome: string; desativada?: boolean; /** "" ou "23:00-07:00". */ pause_at?: string };
 type Settings = {
   notifications: boolean;
@@ -240,17 +242,18 @@ const editAba = $<HTMLSelectElement>("edit-aba");
 const editAbaField = $<HTMLDivElement>("edit-aba-field");
 const editOffline = $<HTMLSelectElement>("edit-offline");
 const editOfflineField = $<HTMLDivElement>("edit-offline-field");
+const editFilaField = $<HTMLDivElement>("edit-fila-field");
+const editNameField = $<HTMLLabelElement>("edit-name-field");
 const editRetakeField = $<HTMLDivElement>("edit-retake-field");
 const configForm = $<HTMLFormElement>("config-form");
 const contasQtd = $<HTMLSpanElement>("contas-qtd");
 const resumoContas = $<HTMLSpanElement>("resumo-contas");
 const form = $<HTMLFormElement>("add-form");
 const nameInput = $<HTMLInputElement>("add-name");
+const nameField = $<HTMLLabelElement>("add-name-field");
 const urlInput = $<HTMLInputElement>("add-url");
 const urlField = $<HTMLLabelElement>("add-url-field");
-const canalInput = $<HTMLInputElement>("add-canal");
-const canalField = $<HTMLLabelElement>("add-canal-field");
-const addPrefixo = $<HTMLSpanElement>("add-prefixo");
+const canalField = $<HTMLDivElement>("add-canal-field");
 const addDica = $<HTMLParagraphElement>("add-dica");
 const addDicaTexto = $<HTMLSpanElement>("add-dica-texto");
 const addBtn = $<HTMLButtonElement>("add-btn");
@@ -418,6 +421,16 @@ function siteDe(acc: Account): "Twitch" | "Kick" | null {
     return null;
   }
 }
+/** Nome do canal no endereço da live ("" se não é a página de um canal). */
+function canalDe(acc: Account) {
+  try {
+    const partes = new URL(acc.url).pathname.split("/").filter(Boolean);
+    return partes.length === 1 ? partes[0].toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
 /** A conta é a página de um canal (uma live)? */
 function ehLive(acc: Account) {
   if (lives.has(acc.id)) return true;
@@ -651,6 +664,12 @@ function openEditor(acc: Account) {
   const live = ehLive(acc);
   editOfflineField.hidden = !live;
   editOffline.value = acc.offline_fechar ? "fechar" : "manter";
+  // Live não tem nome próprio: é o do canal que está passando.
+  editNameField.hidden = live;
+  editName.required = !live;
+  editFilaField.hidden = !live;
+  // Sem fila, começa pelo canal da conta: é só pôr os próximos embaixo.
+  if (live) editCanais.preencher(siteDe(acc) === "Kick" ? "kick" : "twitch", acc.fila?.length ? acc.fila : [canalDe(acc)]);
   editRetakeField.hidden = live;
   const site = siteDe(acc);
   sairBtn.title = site
@@ -663,8 +682,11 @@ function openEditor(acc: Account) {
   loadDisponibilidade(acc);
   abrirPainel("edit");
   editForm.querySelector(".conteudo")!.scrollTop = 0;
-  editName.focus();
-  editName.select();
+  if (live) editCanais.focar();
+  else {
+    editName.focus();
+    editName.select();
+  }
 }
 
 // ------------------------------------------------------------ painel da conta selecionada
@@ -2235,7 +2257,14 @@ function renderCard(acc: Account, i: number) {
         ? `Pausada · o grupo dorme das ${doGrupo.replace("-", " às ")}`
         : STATUS_LABEL.paused;
   } else if (aoVivo === false && (!st || st.status === "ok")) {
-    l2.textContent = acc.offline_fechar ? "Offline · a página fecha na próxima live que acabar" : "Offline · página aberta";
+    const quem = acc.fila?.length ? "Nenhum canal da fila ao vivo" : "Offline";
+    l2.textContent = acc.offline_fechar ? `${quem} · a página fecha na próxima live que acabar` : `${quem} · página aberta`;
+  } else if (acc.fila?.length && aoVivo && (!st || st.status === "ok")) {
+    // Fila: qual canal está passando e a posição dele.
+    const canal = live?.canal || canalDe(acc);
+    const pos = acc.fila.indexOf(canal) + 1;
+    l2.textContent = `Assistindo ${canal}${pos ? ` (${pos}º da fila)` : ""}${live?.pontos ? ` · ${live.pontos} pontos` : ""}`;
+    l2.title = `Fila: ${acc.fila.join(" → ")}`;
   } else if (live?.pontos && (!st || st.status === "ok")) {
     l2.textContent = `Assistindo · ${live.pontos} pontos`;
     l2.title = "Pontos do canal (lidos da página a cada minuto)";
@@ -2738,6 +2767,138 @@ function limparCanal(texto: string): string {
   return t.replace(/^[/@]+/, "").split(/[/?#]/)[0];
 }
 
+const MAX_CANAIS = 20;
+type Site = keyof typeof SITES;
+
+/** Um campo por canal, na ordem da fila (o de cima é o mais importante), com o começo do endereço fixo. */
+function listaDeCanais(caixa: HTMLElement, outroSite?: (t: Site) => void) {
+  let site: Site = "twitch";
+  const mais = document.createElement("button");
+  mais.type = "button";
+  mais.className = "mais-canal";
+  mais.title = "Entra na fila embaixo dos outros: a página passa para ele quando os de cima estiverem offline";
+  mais.append(icon("plus", 13), "Outro canal");
+  mais.addEventListener("click", () => {
+    const c = linha();
+    arrumar();
+    c.focus();
+  });
+  const campos = () => [...caixa.querySelectorAll<HTMLInputElement>(".canal input")];
+
+  function arrumar() {
+    const cs = campos();
+    cs.forEach((c, i) => {
+      c.placeholder = i === 0 ? "nome do canal" : "próximo, se os de cima estiverem offline";
+      c.closest(".canal")!.querySelector<HTMLButtonElement>(".tirar")!.hidden = cs.length < 2;
+    });
+    for (const s of caixa.querySelectorAll(".site")) s.textContent = SITES[site];
+    mais.hidden = cs.length >= MAX_CANAIS;
+  }
+
+  /** Link colado: fica só o nome. False se é de outro site e não dá para trocar (a fila é de um site só). */
+  function limpar(input: HTMLInputElement, texto: string): boolean {
+    const t = tipoDaUrl(texto);
+    if (t !== "jogo" && t !== site) {
+      if (!outroSite) {
+        input.setCustomValidity(`Esse canal é da ${t === "twitch" ? "Twitch" : "Kick"}: a fila é toda de um site só`);
+        input.reportValidity();
+        return false;
+      }
+      outroSite(t);
+    }
+    input.value = limparCanal(texto);
+    return true;
+  }
+
+  function linha(valor = "", depois?: Element): HTMLInputElement {
+    const div = document.createElement("div");
+    div.className = "canal";
+    const prefixo = document.createElement("span");
+    prefixo.className = "prefixo";
+    const s = document.createElement("span");
+    s.className = "site";
+    const input = document.createElement("input");
+    input.spellcheck = false;
+    input.maxLength = 100;
+    input.value = valor;
+    input.addEventListener("input", () => {
+      for (const c of campos()) c.setCustomValidity("");
+      if (tipoDaUrl(input.value) !== "jogo" && /\.[a-z]+\/[^/?#]/i.test(input.value)) limpar(input, input.value);
+    });
+    // Colou uma lista (um por linha ou separados por vírgula): um campo para cada.
+    input.addEventListener("paste", (e) => {
+      const partes = (e.clipboardData?.getData("text") ?? "").split(/[\n,;]+/).map((p) => p.trim()).filter(Boolean);
+      if (partes.length < 2) return;
+      e.preventDefault();
+      if (!limpar(input, partes[0])) return;
+      let ultimo: Element = div;
+      for (const p of partes.slice(1, MAX_CANAIS - campos().length + 1)) {
+        const c = linha("", ultimo);
+        limpar(c, p);
+        ultimo = c.closest(".canal")!;
+      }
+      arrumar();
+      ultimo.querySelector("input")!.focus();
+    });
+    const tirar = document.createElement("button");
+    tirar.type = "button";
+    tirar.className = "tirar";
+    tirar.title = "Tirar da fila";
+    tirar.append(icon("x", 13));
+    tirar.addEventListener("click", () => {
+      const vizinho = (div.nextElementSibling ?? div.previousElementSibling)?.querySelector("input");
+      div.remove();
+      arrumar();
+      (vizinho ?? campos()[0])?.focus();
+    });
+    prefixo.append(s, input);
+    div.append(prefixo, tirar);
+    if (depois) depois.after(div);
+    else mais.before(div);
+    return input;
+  }
+
+  return {
+    preencher(s: Site, canais: string[]) {
+      site = s;
+      caixa.replaceChildren(mais);
+      for (const c of canais.filter(Boolean).slice(0, MAX_CANAIS)) linha(c);
+      if (!campos().length) linha();
+      arrumar();
+    },
+    trocarSite(s: Site) {
+      site = s;
+      arrumar();
+    },
+    focar() {
+      campos()[0]?.focus();
+    },
+    /** Os canais na ordem, só o nome; null (com o campo marcado) se algum não serve. */
+    ler(): string[] | null {
+      const nomes: string[] = [];
+      for (const c of campos()) {
+        if (!limpar(c, c.value)) return null;
+        if (!c.value) continue;
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(c.value)) {
+          c.setCustomValidity("Só o nome do canal: letras, números, _ e -");
+          c.reportValidity();
+          return null;
+        }
+        nomes.push(c.value);
+      }
+      if (!nomes.length) {
+        campos()[0].setCustomValidity("Escreva o nome do canal");
+        campos()[0].reportValidity();
+        return null;
+      }
+      return nomes;
+    },
+  };
+}
+
+const addCanais = listaDeCanais($("add-canais"), (t) => setTipo(t));
+const editCanais = listaDeCanais($("edit-canais"));
+
 function setTipo(t: Tipo) {
   tipo = t;
   for (const b of document.querySelectorAll<HTMLButtonElement>("#add-tipos button")) {
@@ -2747,21 +2908,23 @@ function setTipo(t: Tipo) {
   const live = t !== "jogo";
   urlField.hidden = live;
   canalField.hidden = !live;
+  // Live não tem nome próprio: é o do canal que está passando.
+  nameField.hidden = live;
   urlInput.required = !live;
-  canalInput.required = live;
-  if (live) addPrefixo.textContent = SITES[t];
-  nameInput.placeholder = live ? "Nome (opcional, o padrão é o do canal)" : "Nome (ex.: Conta 2)";
+  if (live) addCanais.trocarSite(t);
   addDica.querySelector("svg")?.replaceWith(icon(live ? "radio" : "user"));
   addDicaTexto.textContent = live
-    ? `Só o nome do canal. O login na ${t === "twitch" ? "Twitch" : "Kick"} é um só para todas as lives dela, ` +
-      "o vídeo fica na menor qualidade e a página fecha sozinha enquanto o canal está offline (dá para mudar depois)."
+    ? "Um canal por campo, do mais importante para o menos: quando a live acaba ou cai, a página passa para o próximo. " +
+      `O login na ${t === "twitch" ? "Twitch" : "Kick"} é um só para todas as lives dela, o vídeo fica na menor qualidade ` +
+      "e a página fecha sozinha enquanto nenhum canal está ao vivo (dá para mudar depois)."
     : "Para usar várias contas do mesmo jogo, adicione a mesma URL mais de uma vez. Cada conta tem sua própria sessão.";
 }
 
 for (const b of document.querySelectorAll<HTMLButtonElement>("#add-tipos button")) {
   b.addEventListener("click", () => {
     setTipo(b.dataset.tipo as Tipo);
-    (tipo === "jogo" ? urlInput : canalInput).focus();
+    if (tipo === "jogo") urlInput.focus();
+    else addCanais.focar();
   });
 }
 
@@ -2769,32 +2932,24 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#add-tipos button"
 urlInput.addEventListener("input", () => {
   const t = tipoDaUrl(urlInput.value);
   if (t === "jogo" || !/[a-z]\.[a-z]+\/./i.test(urlInput.value)) return;
-  canalInput.value = limparCanal(urlInput.value);
+  addCanais.preencher(t, [limparCanal(urlInput.value)]);
   urlInput.value = "";
   setTipo(t);
-  canalInput.focus();
-});
-canalInput.addEventListener("input", () => {
-  canalInput.setCustomValidity("");
-  // Colou o link inteiro do canal: fica só o nome (e o site certo).
-  const t = tipoDaUrl(canalInput.value);
-  if (t === "jogo" || !/\.[a-z]+\/[^/?#]/i.test(canalInput.value)) return;
-  if (t !== tipo) setTipo(t);
-  canalInput.value = limparCanal(canalInput.value);
+  addCanais.focar();
 });
 
 function abrirAdicionar() {
   nameInput.value = "";
-  canalInput.value = "";
-  canalInput.setCustomValidity("");
   // Na aba de um jogo, a URL provável é a das contas dela (e numa aba de lives, outra live).
   const ultima = contasDaAba().at(-1) ?? accounts.at(-1);
   const site = ultima && ehLive(ultima) ? siteDe(ultima) : null;
   const t: Tipo = site === "Twitch" ? "twitch" : site === "Kick" ? "kick" : "jogo";
   urlInput.value = t === "jogo" ? (ultima?.url ?? "") : "";
+  addCanais.preencher(t === "jogo" ? "twitch" : t, []);
   setTipo(t);
   abrirPainel("add");
-  (t !== "jogo" ? canalInput : urlInput.value ? nameInput : urlInput).focus();
+  if (t !== "jogo") addCanais.focar();
+  else (urlInput.value ? nameInput : urlInput).focus();
 }
 addBtn.addEventListener("click", abrirAdicionar);
 $<HTMLButtonElement>("trilho-add").addEventListener("click", abrirAdicionar);
@@ -2805,18 +2960,15 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   let url = urlInput.value;
   let name = nameInput.value;
+  let fila: string[] | undefined;
   if (tipo !== "jogo") {
-    const canal = limparCanal(canalInput.value);
-    canalInput.value = canal;
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(canal)) {
-      canalInput.setCustomValidity("Só o nome do canal: letras, números, _ e -");
-      canalInput.reportValidity();
-      return;
-    }
-    url = tipo === "twitch" ? `https://www.twitch.tv/${canal.toLowerCase()}` : `https://kick.com/${canal.toLowerCase()}`;
-    if (!name.trim()) name = canal;
+    fila = addCanais.ler() ?? undefined;
+    if (!fila) return;
+    const canal = fila[0].toLowerCase();
+    url = tipo === "twitch" ? `https://www.twitch.tv/${canal}` : `https://kick.com/${canal}`;
+    name = fila[0];
   }
-  const acc = await call<Account>("add_account", { name, url });
+  const acc = await call<Account>("add_account", { name, url, fila });
   if (!acc) return;
   painel = null;
   focused = null;
@@ -2972,6 +3124,8 @@ listen<string | null>("focus-changed", ({ payload }) => {
 editForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!editing) return;
+  const fila = editFilaField.hidden ? [] : editCanais.ler();
+  if (!fila) return;
   const updated = await call<Account>("update_account", {
     id: editing.id,
     edit: {
@@ -2982,6 +3136,7 @@ editForm.addEventListener("submit", async (e) => {
       pauseAt: editPause.value === "on" ? `${editPauseDe.value}-${editPauseAte.value}` : "",
       economia: Number(editEconomia.value),
       offlineFechar: editOffline.value === "fechar",
+      fila,
     },
   });
   if (!updated) return;

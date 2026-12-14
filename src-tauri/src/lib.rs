@@ -34,6 +34,7 @@ mod links;
 mod lives;
 mod memoria;
 mod monitor;
+mod pastas;
 mod pausa;
 mod pontos;
 mod registro;
@@ -141,6 +142,10 @@ pub struct Account {
     /// Onde ficava a janela própria da última vez.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub janela: Option<soltas::Geometria>,
+    /// Live: canais do mesmo site em ordem de prioridade; a página mostra o
+    /// primeiro ao vivo, e `url` é o da vez (vazia: só o canal de `url`; ver `lives.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fila: Vec<String>,
 }
 
 /// Opções de economia (quadros por segundo fora de vista; 0 = desligada).
@@ -163,6 +168,9 @@ struct Edicao {
     economia: u32,
     #[serde(default)]
     offline_fechar: bool,
+    /// Live: fila de canais como a pessoa escreveu (um por item).
+    #[serde(default)]
+    fila: Vec<String>,
 }
 
 fn default_zoom() -> f64 {
@@ -486,7 +494,9 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
     let sessao = lives::sessao(acc);
     #[cfg(target_os = "windows")]
     {
+        // Um navegador só para todas as contas, na pasta do app (ver `pastas.rs`).
         builder = builder
+            .data_directory(pastas::get().navegador.clone())
             .profile_identifier(profile_id(&sessao))
             .additional_browser_args(win::BROWSER_ARGS);
     }
@@ -767,9 +777,25 @@ fn list_statuses(last: State<'_, LastStatus>) -> Vec<StatusEvent> {
 
 // async: roda fora da thread principal, que precisa ficar livre para criar o webview.
 #[tauri::command]
-async fn add_account(app: AppHandle, name: String, url: String) -> Result<Account, String> {
+async fn add_account(
+    app: AppHandle,
+    name: String,
+    url: String,
+    fila: Option<Vec<String>>,
+) -> Result<Account, String> {
     let url = normalize_url(&url)?;
     let state = app.state::<AppState>();
+    // Live: o nome é o do canal, e vários canais viram a fila (o primeiro é o da página).
+    let (name, fila) = match lives::canal(url.as_str()) {
+        Some((site, c)) => {
+            let fila = lives::normalizar_fila(site, &fila.unwrap_or_default())?;
+            if fila.first().is_some_and(|primeiro| *primeiro != c) {
+                return Err("O primeiro canal da fila tem que ser o da página".into());
+            }
+            (c, if fila.len() >= 2 { fila } else { Vec::new() })
+        }
+        None => (name, Vec::new()),
+    };
     let name = name.trim();
     // Conta nova entra na aba aberta; num grupo desativado, já nasce fechada.
     let (aba, fechada) = {
@@ -802,6 +828,7 @@ async fn add_account(app: AppHandle, name: String, url: String) -> Result<Accoun
         grupo_pausada: fechada,
         solta: false,
         janela: None,
+        fila,
     };
 
     if !fechada {
@@ -1004,11 +1031,8 @@ fn hide_to_tray(app: &AppHandle) {
 /// Edita nome, recargas e retomada de uma conta.
 #[tauri::command]
 fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, String> {
-    let Edicao { name, reload_hours, retake, reload_mem_mb, pause_at, economia, offline_fechar } = edit;
+    let Edicao { name, reload_hours, retake, reload_mem_mb, pause_at, economia, offline_fechar, fila } = edit;
     let name = name.trim();
-    if name.is_empty() {
-        return Err("Informe um nome para a conta".into());
-    }
     if !schedule::ALLOWED_HOURS.contains(&reload_hours) {
         return Err("Intervalo de recarga inválido".into());
     }
@@ -1027,10 +1051,34 @@ fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, S
             .iter_mut()
             .find(|a| a.id == id)
             .ok_or("conta não encontrada")?;
+        // Live: o nome vem do canal (abaixo); só os jogos têm nome escrito.
+        if name.is_empty() && lives::canal(&acc.url).is_none() {
+            return Err("Informe um nome para a conta".into());
+        }
+        // Live: a fila de canais. Um canal só não é fila: vira o canal da conta.
+        let mut ir_para = None;
+        let mut fila_mudou = false;
+        if let Some((site, atual)) = lives::canal(&acc.url) {
+            let mut nova = lives::normalizar_fila(site, &fila)?;
+            let canal = match nova.len() {
+                0 => None,
+                1 => nova.pop(),
+                _ => (!nova.contains(&atual)).then(|| nova[0].clone()),
+            };
+            fila_mudou = acc.fila != nova;
+            acc.fila = nova;
+            if let Some(c) = canal.filter(|c| *c != atual) {
+                acc.url = lives::url_do_canal(site, &c);
+                ir_para = (!acc.paused).then_some((site, c));
+            }
+        }
         let schedule_changed = acc.reload_hours != reload_hours;
         // O script com a economia entra quando a página é criada: recria a conta.
         let recriar = acc.economia != economia && !acc.paused;
-        acc.name = name.chars().take(40).collect();
+        acc.name = match lives::canal(&acc.url) {
+            Some((_, c)) => c,
+            None => name.chars().take(40).collect(),
+        };
         acc.reload_hours = reload_hours;
         acc.retake = retake;
         acc.reload_mem_mb = reload_mem_mb;
@@ -1039,6 +1087,8 @@ fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, S
         acc.offline_fechar = offline_fechar;
         let updated = acc.clone();
         state.save(&accounts)?;
+        drop(accounts);
+        soltas::renomear(&app, &id, &updated.name);
         if schedule_changed {
             // O novo intervalo conta a partir de agora.
             app.state::<Scheduler>().touch(&id);
@@ -1048,6 +1098,12 @@ fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, S
             let app = app.clone();
             let id = id.clone();
             std::thread::spawn(move || respawn_account(&app, &id));
+        } else if let Some((site, canal)) = &ir_para {
+            lives::navegar(&app, &id, *site, canal);
+        }
+        if fila_mudou || ir_para.is_some() {
+            // Confere já qual canal da fila está ao vivo.
+            lives::conferir_agora(&app);
         }
         updated
     };
@@ -1437,12 +1493,16 @@ pub fn run() {
             abas::ativar_aba
         ])
         .setup(|app| {
-            if let Ok(dir) = app.path().app_log_dir() {
-                registro::iniciar(&dir);
+            // Antes de tudo: as pastas com o nome do app (move as antigas).
+            let mudanca = pastas::preparar(app.handle())?;
+            let pastas = pastas::get();
+            registro::iniciar(&pastas.logs);
+            for linha in mudanca {
+                eprintln!("[idle-deck] {linha}");
             }
             renomear::migrar_autostart(app.handle());
-            let config_dir = app.path().app_config_dir()?;
-            let data_dir = app.path().app_data_dir()?;
+            let config_dir = pastas.config.clone();
+            let data_dir = pastas.dados.clone();
             fs::create_dir_all(&config_dir)?;
             let sessions_dir = data_dir.join("sessions");
             fs::create_dir_all(&sessions_dir)?;
@@ -1453,7 +1513,9 @@ pub fn run() {
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or_default();
             let backups = Backups::new(data_dir.join("backups"));
-            let (accounts, origem): (Vec<Account>, Origem) = backups.load(&store_file);
+            let (mut accounts, origem): (Vec<Account>, Origem) = backups.load(&store_file);
+            // Lives com nome escrito (versões antigas): passa a ser o do canal.
+            let renomeou = lives::nomes_pelo_canal(&mut accounts);
 
             #[cfg(target_os = "macos")]
             mac::prevent_app_nap();
@@ -1494,6 +1556,10 @@ pub fn run() {
                 backups,
                 sessions_dir,
             });
+            if renomeou {
+                let state = app.state::<AppState>();
+                let _ = state.save(&state.accounts.lock().unwrap());
+            }
             report_load(app.handle(), &origem, &accounts);
             pausa::start(app.handle().clone());
             disponibilidade::start(app.handle().clone());
@@ -1515,6 +1581,11 @@ pub fn run() {
             #[allow(unused_mut)]
             let mut toolbar_builder =
                 WebviewBuilder::new("toolbar", WebviewUrl::App("index.html".into()));
+            // Dados do navegador na pasta do app (sem isso iriam para a do identifier).
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            {
+                toolbar_builder = toolbar_builder.data_directory(pastas.navegador.clone());
+            }
             // No Windows todas as views dividem o navegador e precisam dos mesmos argumentos.
             #[cfg(target_os = "windows")]
             {

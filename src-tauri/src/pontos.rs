@@ -115,6 +115,39 @@ impl Dia {
     }
 }
 
+/// A chave é da conta: `id` (live de um canal só) ou `id/canal` (fila de canais).
+fn da_conta(chave: &str, id: &str) -> bool {
+    chave.strip_prefix(id).is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
+}
+
+/// Dia da conta: numa fila, os ganhos de todos os canais somados e o saldo de cada um.
+fn dia_da_conta(canais: &HashMap<String, Canal>, id: &str, agora: u64) -> Option<Dia> {
+    let mut dela: Vec<(&str, &Canal)> = canais
+        .iter()
+        .filter(|(chave, c)| da_conta(chave, id) && !c.amostras.is_empty())
+        .map(|(chave, c)| (chave.as_str(), c))
+        .collect();
+    dela.sort_by_key(|(chave, _)| *chave);
+    if dela.is_empty() {
+        return None;
+    }
+    let (mut ganho, mut aprox) = (0, false);
+    for (_, c) in &dela {
+        let (g, a) = c.ganho(agora);
+        ganho += g;
+        aprox |= a;
+    }
+    let saldo = match dela.as_slice() {
+        [(chave, c)] if *chave == id => c.saldo.clone(),
+        _ => dela
+            .iter()
+            .map(|(chave, c)| format!("{} {}", chave.rsplit('/').next().unwrap_or(chave), c.saldo))
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    Some(Dia { ganho, aprox, saldo })
+}
+
 pub struct Pontos {
     arquivo: PathBuf,
     canais: Mutex<HashMap<String, Canal>>,
@@ -142,17 +175,16 @@ impl Pontos {
 
     pub fn forget(&self, id: &str) {
         let mut canais = self.canais.lock().unwrap();
-        if canais.remove(id).is_some() {
+        let antes = canais.len();
+        canais.retain(|chave, _| !da_conta(chave, id));
+        if canais.len() != antes {
             self.salvar(&canais);
         }
     }
 
     /// Como foi o dia da live (None: nunca leu o saldo dela).
     pub fn dia(&self, id: &str) -> Option<Dia> {
-        let canais = self.canais.lock().unwrap();
-        let c = canais.get(id).filter(|c| !c.amostras.is_empty())?;
-        let (ganho, aprox) = c.ganho(agora());
-        Some(Dia { ganho, aprox, saldo: c.saldo.clone() })
+        dia_da_conta(&self.canais.lock().unwrap(), id, agora())
     }
 
     fn salvar(&self, canais: &HashMap<String, Canal>) {
@@ -167,6 +199,27 @@ impl Pontos {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fila_soma_os_canais_da_conta() {
+        let mut canais = HashMap::new();
+        let mut c = |chave: &str, a: &str, b: &str| {
+            let mut x = Canal::default();
+            x.registrar(a, 0);
+            x.registrar(b, 3600);
+            canais.insert(chave.to_string(), x);
+        };
+        c("a", "100", "150");
+        c("f/gaules", "900", "1000");
+        c("f/casimiro", "50", "80");
+        c("fx", "1", "999"); // outra conta com id parecido
+        let a = dia_da_conta(&canais, "a", 7200).unwrap();
+        assert_eq!((a.ganho, a.saldo.as_str()), (50, "150"));
+        let f = dia_da_conta(&canais, "f", 7200).unwrap();
+        assert_eq!((f.ganho, f.saldo.as_str()), (130, "casimiro 80, gaules 1000"));
+        assert!(dia_da_conta(&canais, "z", 7200).is_none());
+        assert!(da_conta("f/gaules", "f") && da_conta("f", "f") && !da_conta("fx", "f"));
+    }
 
     #[test]
     fn le_o_saldo_como_a_twitch_mostra() {

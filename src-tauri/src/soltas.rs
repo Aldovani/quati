@@ -51,6 +51,13 @@ pub fn janela_label(id: &str) -> String {
     format!("solta-{id}")
 }
 
+/// Põe o nome novo da conta no título da janela dela, se estiver solta.
+pub fn renomear(app: &AppHandle, id: &str, nome: &str) {
+    if let Some(win) = app.get_window(&janela_label(id)) {
+        let _ = win.set_title(&format!("{nome} · Quati"));
+    }
+}
+
 const TAMANHO_PADRAO: (f64, f64) = (1000.0, 700.0);
 const TAMANHO_MINIMO: (f64, f64) = (320.0, 240.0);
 

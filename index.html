@@ -276,7 +276,7 @@
           <button type="button" class="fechar" title="Fechar (Esc)"><i data-icon="x"></i></button>
         </header>
         <div class="conteudo">
-          <label class="campo">
+          <label class="campo" id="edit-name-field">
             <span class="rotulo">Nome</span>
             <input id="edit-name" placeholder="Nome" maxlength="40" required />
           </label>
@@ -286,6 +286,10 @@
               <option value="fechar">fechar a página e abrir quando a live começar</option>
               <option value="manter">manter a página aberta</option>
             </select>
+          </div>
+          <div class="campo" id="edit-fila-field" hidden>
+            <span class="rotulo" data-ajuda="Do mais importante para o menos. A página mostra o primeiro que estiver ao vivo: quando a live acaba ou cai, passa para o próximo, e volta para um de cima quando ele entra ao vivo. O nome da conta é o do canal que está passando. Todos os canais são do mesmo site.">Canais</span>
+            <div class="canais" id="edit-canais"></div>
           </div>
           <div class="campo" id="edit-aba-field" hidden>
             <span class="rotulo" data-ajuda="Em que aba a conta aparece. As contas das outras abas continuam rodando.">Aba</span>
@@ -577,14 +581,11 @@
             <span class="rotulo">URL do jogo</span>
             <input id="add-url" placeholder="URL do jogo" spellcheck="false" />
           </label>
-          <label class="campo" id="add-canal-field" hidden>
-            <span class="rotulo">Canal</span>
-            <span class="prefixo">
-              <span id="add-prefixo">twitch.tv/</span>
-              <input id="add-canal" placeholder="nome do canal" spellcheck="false" maxlength="100" />
-            </span>
-          </label>
-          <label class="campo">
+          <div class="campo" id="add-canal-field" hidden>
+            <span class="rotulo" data-ajuda="Do mais importante para o menos. A página mostra o primeiro que estiver ao vivo: quando a live acaba ou cai, passa para o próximo, e volta para um de cima quando ele entra ao vivo. O nome da conta é o do canal que está passando.">Canais</span>
+            <div class="canais" id="add-canais"></div>
+          </div>
+          <label class="campo" id="add-name-field">
             <span class="rotulo">Nome</span>
             <input id="add-name" placeholder="Nome (ex.: Conta 2)" maxlength="40" />
           </label>

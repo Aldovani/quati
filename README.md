@@ -15,6 +15,7 @@ Navegador multi-conta para jogos idle, para Linux, Windows e macOS (Tauri 2).
   - O vídeo começa na **menor qualidade** (160p), que gasta bem menos CPU; dá para trocar no player.
   - O cartão mostra **ao vivo** ou **offline** (conferido a cada 2 minutos, sem abrir a página) e o saldo de pontos do canal (na Kick, só logado e se o canal tiver pontos ligados).
   - No ⚙ da live, "Quando o canal estiver offline": **fechar a página e abrir quando a live começar** (padrão; não gasta memória nem CPU) ou **manter a página aberta**. Abrir na mão um canal offline vale até a próxima live acabar.
+  - **Fila de canais**: ao adicionar a live (ou depois, no ⚙ dela, em "Canais"), use "Outro canal" para pôr mais campos, um canal em cada, do mais importante para o menos (todos do mesmo site). Colar uma lista de links também funciona: vira um campo por canal. A conta continua sendo uma página só e mostra o primeiro canal da fila que estiver ao vivo: quando a live acaba ou cai, passa para o próximo; quando um canal mais acima entra ao vivo, volta para ele. Com todos offline, vale a opção de offline da conta. Live não tem nome próprio: o nome da conta, na barra lateral e no topo da página, é o do canal que está passando e muda junto com ele. O cartão mostra qual canal está passando (ex.: "Assistindo gaules (2º da fila)"), e no resumo diário os pontos de todos os canais da fila são somados.
   - O baú de bônus da Twitch não é clicado sozinho.
 - **Barra lateral recolhível**: o botão no canto de cima recolhe a barra lateral num trilho fino, só com o número e o status de cada conta (clique para expandir).
 - **Barra de título própria**: a barra de cima faz o papel da barra de título (arrastar move a janela, dois cliques maximizam), com os botões de minimizar, maximizar e fechar do lado e na ordem que o sistema usa. No macOS ficam os botões coloridos do sistema.
@@ -119,16 +120,24 @@ export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/idle-deck.key)" TAURI_SIGNING_P
 
 ## Onde ficam os dados
 
-Builds de desenvolvimento (`npm run tauri dev`, `cargo build`) usam o identificador `app.idledeck.desktop.dev`,
-com pastas próprias (`...desktop.dev`), e nunca tocam nas contas do app instalado.
+As pastas têm o nome do app:
 
+| | Contas e configurações | Dados (sessões, backups, histórico) e logs |
+|---|---|---|
+| Linux | `~/.config/quati/` | `~/.local/share/quati/` (logs em `logs/`) |
+| Windows | `%APPDATA%\Quati\` | `%APPDATA%\Quati\` (navegador em `EBWebView\`, logs em `logs\`) |
+| macOS | `~/Library/Application Support/Quati/` | a mesma; logs em `~/Library/Logs/Quati/` |
 
-- Lista de contas: `~/.config/app.idledeck.desktop/accounts.json`
-- Preferências: `~/.config/app.idledeck.desktop/settings.json`
-- Sessões (logins) por conta: `~/.local/share/app.idledeck.desktop/sessions/<id>/`
-- Backups da lista de contas: `~/.local/share/app.idledeck.desktop/backups/accounts-<data em ms>.json`.
+No Windows o programa fica em `%LOCALAPPDATA%\Quati\` e os dados em `%APPDATA%\Quati\`. Até a 0.1.2 as pastas tinham o nome do identificador (`app.idledeck.desktop`); a primeira abertura de uma versão nova move tudo sozinha, com contas e logins (ver `src-tauri/src/pastas.rs`). Desinstalar no Windows marcando "apagar os dados do app" apaga também `%APPDATA%\Quati`.
+
+- Lista de contas: `accounts.json` (na pasta de contas)
+- Preferências: `settings.json` (na pasta de contas)
+- Sessões (logins) por conta: `sessions/<id>/` (Linux; no Windows e no macOS são perfis do navegador)
+- Backups da lista de contas: `backups/accounts-<data em ms>.json` (na pasta de dados).
   Para voltar uma versão manualmente: feche o app (Sair, na bandeja) e copie o backup por cima do `accounts.json`.
-- Histórico de quedas: `~/.local/share/app.idledeck.desktop/historico.json`
+- Histórico de quedas: `historico.json` (na pasta de dados)
+
+Builds de desenvolvimento (`npm run tauri dev`, `cargo build`) usam o identificador `app.idledeck.desktop.dev` e pastas próprias (`quati-dev`, `Quati-dev`), e nunca tocam nas contas do app instalado.
 
 Remover uma conta pelo app apaga também a sessão dela.
 
@@ -137,6 +146,7 @@ Remover uma conta pelo app apaga também a sessão dela.
 | Arquivo | O que faz |
 |---|---|
 | `src-tauri/src/lib.rs` | Janela, contas, layout em grade e comandos chamados pela interface |
+| `src-tauri/src/pastas.rs` | Pastas de dados com o nome do app e a mudança das pastas antigas (com testes) |
 | `src-tauri/src/linux.rs` | Watchdog do WebKitGTK: novas tentativas, crash, travamento e mudo |
 | `src-tauri/src/mac.rs` | Watchdog do macOS: App Nap, ping, sem conexão, travamento e mudo |
 | `src-tauri/src/win.rs` | Watchdog do WebView2 (Windows): mesmas funções, mais os perfis e as flags do Chromium |
@@ -160,7 +170,7 @@ Remover uma conta pelo app apaga também a sessão dela.
 | `src-tauri/src/backup.rs` | Backup e restauração automática do `accounts.json` (com testes) |
 | `src-tauri/src/transferir.rs` | Exportar e importar a lista de contas (com testes) |
 | `src-tauri/src/tray.rs` | Ícone na bandeja, menu e abrir com o sistema |
-| `src-tauri/src/lives.rs` | Lives da Twitch e da Kick: canal pela URL, sessão por site, ao vivo/offline, menor qualidade e pontos (com testes) |
+| `src-tauri/src/lives.rs` | Lives da Twitch e da Kick: canal pela URL, sessão por site, ao vivo/offline, fila de canais, menor qualidade e pontos (com testes) |
 | `src-tauri/src/abas.rs` | Abas: criar, renomear, remover, trocar e mover conta de aba (com testes) |
 | `src-tauri/src/janela.rs` | Botões da barra de título própria, no lado e na ordem do sistema (com testes) |
 | `src-tauri/src/links.rs` | Decide se uma nova janela abre no app ou no navegador padrão (com testes) |

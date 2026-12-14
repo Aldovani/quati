@@ -11,9 +11,16 @@
 //!
 //! Se a plataforma não conseguir medir (API ausente, permissão), a conta só não
 //! mostra número.
+//!
+//! Proteção: a leitura da lista de processos do navegador já derrubou o app
+//! (WebView2 158 no Windows). Ela roda dentro de `trecho_arriscado`, que deixa
+//! uma marca em arquivo enquanto roda; se o app fechar no meio, a marca fica, e
+//! a medição não liga mais nesta versão.
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
+    sync::OnceLock,
     thread,
     time::{Duration, Instant},
 };
@@ -23,8 +30,43 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::{memoria::Uso, platform, AppState};
 
 const EVERY: Duration = Duration::from_secs(5);
+const MARCA: &str = "medicao-em-andamento.txt";
+
+/// Mede só se não houver marca de uma queda durante a medição nesta versão.
+/// A marca de uma versão anterior é ignorada: a nova pode ter corrigido.
+fn pode_medir(marca: Option<&str>, versao: &str) -> bool {
+    marca.is_none_or(|m| m.trim() != versao)
+}
+
+/// Arquivo da marca e versão do app, definidos em `start`.
+static PROTECAO: OnceLock<(PathBuf, String)> = OnceLock::new();
+
+/// Roda `f` com a marca gravada: se o app cair dentro de `f`, a marca fica.
+/// Chamado na thread em que a queda acontece (a da janela, no Windows): numa
+/// thread que só espera a resposta, a marca seria apagada antes de o processo
+/// terminar de cair.
+pub fn trecho_arriscado<T>(f: impl FnOnce() -> T) -> T {
+    let marcou = PROTECAO
+        .get()
+        .is_some_and(|(marca, versao)| std::fs::write(marca, versao).is_ok());
+    let r = f();
+    if marcou {
+        if let Some((marca, _)) = PROTECAO.get() {
+            let _ = std::fs::remove_file(marca);
+        }
+    }
+    r
+}
 
 pub fn start(app: AppHandle) {
+    let versao = app.package_info().version.to_string();
+    let marca = crate::registro::pasta().join(MARCA);
+    let anterior = std::fs::read_to_string(&marca).ok();
+    if !pode_medir(anterior.as_deref(), &versao) {
+        eprintln!("[idle-deck] medição de memória e CPU desligada: o app fechou durante uma medição nesta versão");
+        return;
+    }
+    let _ = PROTECAO.set((marca, versao));
     thread::spawn(move || {
         // Tempo de CPU (ns) de cada processo na leitura anterior.
         let mut antes: HashMap<u32, u64> = HashMap::new();
@@ -69,4 +111,16 @@ pub fn start(app: AppHandle) {
             let _ = app.emit("account-usage", usos);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pode_medir;
+
+    #[test]
+    fn marca_da_mesma_versao_desliga() {
+        assert!(pode_medir(None, "0.1.3"));
+        assert!(!pode_medir(Some("0.1.3\n"), "0.1.3"));
+        assert!(pode_medir(Some("0.1.2"), "0.1.3"));
+    }
 }
