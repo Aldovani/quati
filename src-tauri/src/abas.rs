@@ -402,6 +402,7 @@ mod tests {
             grupo_pausada: false,
             solta: false,
             janela: None,
+            fila: Vec::new(),
         }
     }
 
