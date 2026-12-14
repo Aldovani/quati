@@ -83,7 +83,7 @@ pub fn iniciar(dir: &Path) {
     let _ = PASTA.set(dir.to_path_buf());
     #[cfg(all(windows, not(debug_assertions)))]
     redirecionar_saida();
-    eprintln!("[idle-deck] {} Quati {} iniciado", agora(), env!("CARGO_PKG_VERSION"));
+    eprintln!("[quati] {} Quati {} iniciado", agora(), env!("CARGO_PKG_VERSION"));
 }
 
 /// "Abrir pasta dos registros" nas configurações.

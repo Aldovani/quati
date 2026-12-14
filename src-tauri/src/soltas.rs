@@ -112,7 +112,7 @@ fn lembrar(app: &AppHandle, id: &str, solta: Option<bool>, janela: Option<Geomet
     }
     if (acc.solta, acc.janela) != antes {
         if let Err(e) = state.save(&accounts) {
-            eprintln!("[idle-deck] não consegui salvar a janela da conta {id}: {e}");
+            eprintln!("[quati] não consegui salvar a janela da conta {id}: {e}");
         }
     }
 }
@@ -241,7 +241,7 @@ fn devolver(app: &AppHandle, id: &str) {
     lembrar(app, id, Some(false), g);
     if let (Some(wv), Some(main)) = (app.get_webview(&webview_label(id)), app.get_window("main")) {
         if let Err(e) = wv.reparent(&main) {
-            eprintln!("[idle-deck] não consegui devolver a conta {id}: {e}");
+            eprintln!("[quati] não consegui devolver a conta {id}: {e}");
         }
     }
     if let Some(win) = app.get_window(&janela_label(id)) {
@@ -273,7 +273,7 @@ pub fn restaurar(app: &AppHandle, ids: Vec<String>) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             if let Err(e) = soltar_conta(app, id.clone()).await {
-                eprintln!("[idle-deck] não consegui reabrir a janela da conta {id}: {e}");
+                eprintln!("[quati] não consegui reabrir a janela da conta {id}: {e}");
             }
         });
     }

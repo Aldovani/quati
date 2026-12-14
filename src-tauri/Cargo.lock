@@ -1695,37 +1695,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
-name = "idle-deck"
-version = "0.1.3"
-dependencies = [
- "auto-launch",
- "block2",
- "chrono",
- "gtk",
- "libc",
- "objc2",
- "objc2-foundation",
- "objc2-web-kit",
- "psl",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "webkit2gtk",
- "webview2-com",
- "windows",
- "windows-core",
-]
-
-[[package]]
 name = "idna"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2940,6 +2909,37 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "quati"
+version = "0.1.3"
+dependencies = [
+ "auto-launch",
+ "block2",
+ "chrono",
+ "gtk",
+ "libc",
+ "objc2",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "psl",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
+ "windows-core",
+]
 
 [[package]]
 name = "quick-xml"

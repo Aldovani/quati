@@ -80,7 +80,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
         wv.set_is_muted(muted);
         let _disabled = disable_hidden_page_throttling(&wv);
         #[cfg(debug_assertions)]
-        eprintln!("[idle-deck] conta {id}: {_disabled} ajustes de segundo plano desligados");
+        eprintln!("[quati] conta {id}: {_disabled} ajustes de segundo plano desligados");
 
         let attempts = Rc::new(Cell::new(0u32));
         let failed = Rc::new(Cell::new(false));
@@ -145,7 +145,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
             let error_page = error_page.clone();
             wv.connect_load_failed(move |wv, _event, uri, err| {
                 #[cfg(debug_assertions)]
-                eprintln!("[idle-deck] load-failed domain={:?} msg={}", err.domain(), err.message());
+                eprintln!("[quati] load-failed domain={:?} msg={}", err.domain(), err.message());
                 // Cancelamento (navegou para outra página) e bloqueios de política
                 // (ex.: download) não são queda. Todo o resto (DNS, rede, TLS) é.
                 if matches!(err.kind::<NetworkError>(), Some(NetworkError::Cancelled))
@@ -218,7 +218,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
                 let (waiting, strikes) = (waiting.clone(), strikes.clone());
                 wv.evaluate_javascript(
                     "1",
-                    Some("idledeck-watchdog"),
+                    Some("quati-watchdog"),
                     None,
                     None::<&gio::Cancellable>,
                     // Qualquer resposta (até erro) prova que o processo está vivo.

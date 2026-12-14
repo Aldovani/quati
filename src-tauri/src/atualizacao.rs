@@ -44,7 +44,7 @@ impl Atualizacao {
     }
 }
 
-/// Em desenvolvimento só procura se `IDLE_DECK_UPDATE_ENDPOINT` apontar para um
+/// Em desenvolvimento só procura se `QUATI_UPDATE_ENDPOINT` apontar para um
 /// servidor de teste (o build de dev nunca deve falar com os releases de verdade).
 fn updater(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Updater>, String> {
     // Só muda no desenvolvimento (endereço de teste): sem isto o release avisa.
@@ -52,7 +52,7 @@ fn updater(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Updater>, Str
     let mut builder = app.updater_builder();
     #[cfg(debug_assertions)]
     {
-        let Ok(url) = std::env::var("IDLE_DECK_UPDATE_ENDPOINT") else { return Ok(None) };
+        let Ok(url) = std::env::var("QUATI_UPDATE_ENDPOINT") else { return Ok(None) };
         let url = url.parse().map_err(|e| format!("{e}"))?;
         builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
     }
@@ -91,7 +91,7 @@ pub async fn check(app: &AppHandle, manual: bool) -> Result<Option<String>, Stri
             Ok(None)
         }
         Err(e) => {
-            eprintln!("[idle-deck] falha ao procurar atualização: {e}");
+            eprintln!("[quati] falha ao procurar atualização: {e}");
             if manual {
                 monitor::notify(app, "Não consegui procurar atualizações", &e);
             }
@@ -114,7 +114,7 @@ pub fn versao(app: AppHandle) -> String {
 
 fn first_check() -> Duration {
     #[cfg(debug_assertions)]
-    if std::env::var("IDLE_DECK_UPDATE_ENDPOINT").is_ok() {
+    if std::env::var("QUATI_UPDATE_ENDPOINT").is_ok() {
         return Duration::from_secs(5);
     }
     FIRST_CHECK
@@ -175,13 +175,13 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
     };
 
     #[cfg(debug_assertions)]
-    if std::env::var("IDLE_DECK_UPDATE_NO_INSTALL").is_ok() {
+    if std::env::var("QUATI_UPDATE_NO_INSTALL").is_ok() {
         // Teste: baixa e confere a assinatura, mas não instala nada.
         let result = update.download(on_chunk, || {}).await;
         *state.installing.lock().unwrap() = false;
         return match result {
             Ok(bytes) => {
-                eprintln!("[idle-deck] atualização baixada e assinatura conferida ({} bytes)", bytes.len());
+                eprintln!("[quati] atualização baixada e assinatura conferida ({} bytes)", bytes.len());
                 Ok(())
             }
             Err(e) => Err(describe(&e)),

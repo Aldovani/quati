@@ -170,7 +170,7 @@ pub fn reload_on_crash(webview: &Webview) {
                 let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                 args.ProcessFailedKind(&mut kind)?;
-                eprintln!("[idle-deck] barra: processo do navegador falhou (tipo {})", kind.0);
+                eprintln!("[quati] barra: processo do navegador falhou (tipo {})", kind.0);
                 if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
                     restart_app(&app);
                 } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
@@ -272,7 +272,7 @@ pub fn attach_watchdog(app: AppHandle, webview: &Webview, id: String, muted: boo
                         let Some(args) = args else { return Ok(()) };
                         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                         args.ProcessFailedKind(&mut kind)?;
-                        eprintln!("[idle-deck] conta {id}: processo do navegador falhou (tipo {})", kind.0);
+                        eprintln!("[quati] conta {id}: processo do navegador falhou (tipo {})", kind.0);
                         match kind {
                             COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
                                 emit_status(&app, &id, "crashed", Some("navegador interno fechou, reiniciando o app".into()));

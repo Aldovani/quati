@@ -31,7 +31,7 @@ const FROZEN_STRIKES: u32 = 6;
 /// `WKErrorWebContentProcessTerminated`
 const WK_ERROR_PROCESS_TERMINATED: isize = 2;
 /// Devolve [endereço da página, é a nossa página de "sem conexão"?].
-const PING_JS: &str = "JSON.stringify([String(location.href), !!window.__idleDeckOffline])";
+const PING_JS: &str = "JSON.stringify([String(location.href), !!window.__quatiOffline])";
 
 fn retry_delay(attempt: u32) -> Duration {
     Duration::from_secs((5u64 << attempt.min(5)).min(120))

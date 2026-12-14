@@ -1,0 +1,6 @@
+#!/bin/sh
+# O executável se chamava idle-deck até a 0.1.3. Este atalho mantém funcionando
+# o que ainda aponta para o nome antigo: o reinício logo depois de atualizar
+# (a versão antiga reabre /usr/bin/idle-deck) e entradas antigas de abrir com o
+# sistema, até o app regravá-las com o nome novo.
+exec /usr/bin/quati "$@"

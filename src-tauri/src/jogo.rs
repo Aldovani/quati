@@ -29,7 +29,7 @@ use crate::{emit_status, platform, webview_label, AppState};
 const SCRIPT: &str = include_str!("jogos.js");
 /// Devolve o estado do jogo como texto ("" se o site não é conhecido).
 const PROBE_JS: &str =
-    "(function(){try{return String(window.__idleDeckJogo?window.__idleDeckJogo():'')}catch(e){return ''}})()";
+    "(function(){try{return String(window.__quatiJogo?window.__quatiJogo():'')}catch(e){return ''}})()";
 const PROBE_EVERY: Duration = Duration::from_secs(10);
 /// Leituras seguidas iguais antes de mudar o status (evita piscar em transições).
 const CONFIRM: u32 = 2;
@@ -38,14 +38,14 @@ const MAX_RELOAD_WAIT: Duration = Duration::from_secs(30 * 60);
 /// só marca depois deste tempo, para não avisar enquanto o jogador ainda entra.
 const LOGIN_GRACE: Duration = Duration::from_secs(10 * 60);
 
-/// Script injetado nas contas. Em desenvolvimento, `IDLE_DECK_JOGO_HOST` adiciona
+/// Script injetado nas contas. Em desenvolvimento, `QUATI_JOGO_HOST` adiciona
 /// um host de teste às regras do pokeidle.
 pub fn script() -> String {
     #[cfg(debug_assertions)]
-    if let Ok(host) = std::env::var("IDLE_DECK_JOGO_HOST") {
+    if let Ok(host) = std::env::var("QUATI_JOGO_HOST") {
         return SCRIPT.replace(
-            "/*IDLE_DECK_HOSTS*/ [",
-            &format!("/*IDLE_DECK_HOSTS*/ [{}, ", serde_json::json!(host)),
+            "/*QUATI_HOSTS*/ [",
+            &format!("/*QUATI_HOSTS*/ [{}, ", serde_json::json!(host)),
         );
     }
     SCRIPT.to_string()
@@ -54,7 +54,7 @@ pub fn script() -> String {
 /// Espera sem conexão antes da recarga número `n` (0, 1, 2...): 5, 10, 20, 30 min.
 fn reload_wait(n: u32) -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(secs) = std::env::var("IDLE_DECK_JOGO_RECARGA_SECS")
+    if let Some(secs) = std::env::var("QUATI_JOGO_RECARGA_SECS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
     {
