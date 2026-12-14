@@ -13,10 +13,15 @@
 //! - **pontos**: na Twitch, lidos da página; na Kick, pedidos pela página à API
 //!   do site (`/api/v2/channels/<canal>/points`, com a sessão logada). Mostrados
 //!   no cartão e somados no resumo do dia.
+//! - **fila de canais** (`Account::fila`): uma conta, uma página, vários canais
+//!   do mesmo site em ordem de prioridade. A cada checagem a página mostra o
+//!   primeiro canal da fila que está ao vivo: quando a live acaba ou cai, passa
+//!   para o próximo; quando um canal mais acima volta, volta para ele. Com todos
+//!   offline vale a opção de offline da conta. O canal da vez fica em `url`.
 
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{mpsc, Mutex},
     thread,
     time::Duration,
 };
@@ -131,6 +136,49 @@ pub fn canal(url: &str) -> Option<(Site, String)> {
     valido.then_some((site, nome))
 }
 
+/// Endereço da página de um canal.
+pub fn url_do_canal(site: Site, canal: &str) -> String {
+    match (host_de_teste(site), site) {
+        (Some(h), _) => format!("http://{h}/{canal}"),
+        (None, Site::Twitch) => format!("https://www.twitch.tv/{canal}"),
+        (None, Site::Kick) => format!("https://kick.com/{canal}"),
+    }
+}
+
+/// Mais que isso a checagem demora demais (um pedido por canal a cada rodada).
+pub const MAX_FILA: usize = 20;
+
+/// Fila escrita pela pessoa (um canal por linha: nome, `@nome` ou endereço) como
+/// lista de nomes, sem repetidos. Todos do mesmo site da conta.
+pub fn normalizar_fila(site: Site, entradas: &[String]) -> Result<Vec<String>, String> {
+    let mut fila: Vec<String> = Vec::new();
+    for entrada in entradas {
+        let e = entrada.trim().trim_start_matches('@');
+        if e.is_empty() {
+            continue;
+        }
+        let nome = if e.contains('/') || e.contains('.') {
+            let url = if e.contains("://") { e.to_string() } else { format!("https://{e}") };
+            match canal(&url) {
+                Some((s, c)) if s == site => c,
+                Some(_) => return Err(format!("{e}: a fila desta conta só aceita canais da {}", site.nome())),
+                None => return Err(format!("{e} não é a página de um canal")),
+            }
+        } else {
+            canal(&url_do_canal(site, e))
+                .map(|(_, c)| c)
+                .ok_or_else(|| format!("\"{e}\" não é um nome de canal válido"))?
+        };
+        if !fila.contains(&nome) {
+            fila.push(nome);
+        }
+    }
+    if fila.len() > MAX_FILA {
+        return Err(format!("A fila aceita até {MAX_FILA} canais"));
+    }
+    Ok(fila)
+}
+
 /// Pasta (ou perfil) de sessão da conta: a do site para Twitch e Kick, a da
 /// própria conta para o resto.
 pub fn sessao(acc: &Account) -> String {
@@ -174,14 +222,43 @@ pub struct Estado {
     pub ao_vivo: Option<bool>,
     /// Saldo de pontos ("12,3 mil"); vazio se não deu para ler.
     pub pontos: String,
+    /// Canal que a página mostra (na fila, o da vez).
+    pub canal: String,
 }
 
 #[derive(Default)]
-pub struct Lives(Mutex<HashMap<String, Estado>>);
+pub struct Lives {
+    estados: Mutex<HashMap<String, Estado>>,
+    /// Acorda a checagem antes da hora (fila editada).
+    acordar: Mutex<Option<mpsc::Sender<()>>>,
+}
 
 impl Lives {
     pub fn forget(&self, id: &str) {
-        self.0.lock().unwrap().remove(id);
+        self.estados.lock().unwrap().remove(id);
+    }
+}
+
+/// Confere as lives agora, sem esperar a próxima rodada.
+pub fn conferir_agora(app: &AppHandle) {
+    if let Some(tx) = app.state::<Lives>().acordar.lock().unwrap().as_ref() {
+        let _ = tx.send(());
+    }
+}
+
+/// Canal que a fila deve mostrar: o primeiro ao vivo (a ordem é a prioridade).
+fn da_vez(resultados: &[(String, Result<bool, String>)]) -> Option<&str> {
+    resultados.iter().find(|(_, r)| matches!(r, Ok(true))).map(|(c, _)| c.as_str())
+}
+
+/// A conta está ao vivo se algum canal dela está. Erro só se nenhum respondeu.
+fn situacao(resultados: &[(String, Result<bool, String>)]) -> Result<bool, String> {
+    if da_vez(resultados).is_some() {
+        return Ok(true);
+    }
+    match resultados.iter().find_map(|(_, r)| r.as_ref().err()) {
+        Some(e) if resultados.iter().all(|(_, r)| r.is_err()) => Err(e.clone()),
+        _ => Ok(false),
     }
 }
 
@@ -265,13 +342,29 @@ fn conferir(app: &AppHandle, cliente: &reqwest::Client) {
             .collect();
         (contas, settings.aviso_live)
     };
-    for (acc, site, nome, grupo_desativado) in contas {
-        let resultado = tauri::async_runtime::block_on(ao_vivo(cliente, site, &nome));
+    for (acc, site, atual, grupo_desativado) in contas {
+        let canais = if acc.fila.is_empty() { vec![atual.clone()] } else { acc.fila.clone() };
+        let resultados: Vec<(String, Result<bool, String>)> = canais
+            .into_iter()
+            .map(|c| {
+                let r = tauri::async_runtime::block_on(ao_vivo(cliente, site, &c));
+                (c, r)
+            })
+            .collect();
         #[cfg(debug_assertions)]
-        eprintln!("[idle-deck] live {} ({nome}): {resultado:?}", acc.id);
+        eprintln!("[idle-deck] live {}: {resultados:?}", acc.id);
+        let resultado = situacao(&resultados);
+        // Fila: passa para o primeiro canal ao vivo.
+        let troca = if acc.fila.is_empty() { None } else { da_vez(&resultados) }
+            .filter(|c| *c != atual)
+            .map(str::to_string);
+        if let Some(novo) = &troca {
+            trocar_canal(app, &acc.id, site, novo);
+        }
+        let canal_agora = troca.clone().unwrap_or_else(|| atual.clone());
         let lives = app.state::<Lives>();
         let antes = {
-            let mut mapa = lives.0.lock().unwrap();
+            let mut mapa = lives.estados.lock().unwrap();
             let nova = !mapa.contains_key(&acc.id);
             let e = mapa.entry(acc.id.clone()).or_insert_with(|| Estado {
                 id: acc.id.clone(),
@@ -280,21 +373,37 @@ fn conferir(app: &AppHandle, cliente: &reqwest::Client) {
             });
             let antes = e.ao_vivo;
             let agora = resultado.as_ref().ok().copied();
-            if agora != e.ao_vivo || nova {
+            if agora != e.ao_vivo || e.canal != canal_agora || nova {
+                if e.canal != canal_agora {
+                    e.pontos.clear(); // eram do outro canal
+                }
                 e.ao_vivo = agora;
+                e.canal = canal_agora.clone();
                 emitir(app, e);
             }
             antes
         };
         let Ok(agora) = resultado else { continue };
         let acao = decidir(&acc, antes, agora);
+        let canal_no_aviso = (!acc.fila.is_empty()).then_some(canal_agora.as_str());
         // Só quando viu a live começar (offline antes): abrir o app com ela no ar não avisa.
         if aviso && agora && antes == Some(false) {
-            let (titulo, corpo) = aviso_comecou(&acc, site, &acao, grupo_desativado);
+            let (titulo, corpo) = aviso_comecou(&acc, site, canal_no_aviso, &acao, grupo_desativado);
             crate::monitor::avisar(app, &acc.id, &titulo, &corpo);
+        } else if aviso && antes == Some(true) && !acc.paused {
+            if let Some(novo) = &troca {
+                let corpo = format!("{novo} está ao vivo na {} e vem antes na fila.", site.nome());
+                crate::monitor::avisar(app, &acc.id, "🔁 {name} trocou de canal", &corpo);
+            }
         }
+        // Página aberta e o canal da vez mudou: vai para ele (a recarga fica dispensada).
+        let navegou = troca.is_some()
+            && !acc.paused
+            && matches!(acao, Acao::Nada | Acao::Recarregar)
+            && navegar(app, &acc.id, site, &canal_agora);
         match acao {
             Acao::Nada => {}
+            Acao::Recarregar if navegou => {}
             Acao::Fechar => {
                 if pausar(app, &acc.id, true, false).is_ok() {
                     marcar_offline(app, &acc.id, true);
@@ -317,8 +426,33 @@ fn conferir(app: &AppHandle, cliente: &reqwest::Client) {
     }
 }
 
-/// Título e texto do aviso de live que começou.
-fn aviso_comecou(acc: &Account, site: Site, acao: &Acao, grupo_desativado: bool) -> (String, String) {
+/// Guarda o canal da vez da fila como endereço da conta (é o que abre ao acordar).
+fn trocar_canal(app: &AppHandle, id: &str, site: Site, canal: &str) {
+    let state = app.state::<AppState>();
+    let mut accounts = state.accounts.lock().unwrap();
+    if let Some(acc) = accounts.iter_mut().find(|a| a.id == id) {
+        acc.url = url_do_canal(site, canal);
+        let _ = state.save(&accounts);
+        drop(accounts);
+        let _ = app.emit_to("toolbar", "accounts-changed", ());
+    }
+}
+
+/// Leva a página aberta da conta para o canal. Devolve se navegou.
+pub(crate) fn navegar(app: &AppHandle, id: &str, site: Site, canal: &str) -> bool {
+    let Some(wv) = app.get_webview(&webview_label(id)) else { return false };
+    let Ok(url) = Url::parse(&url_do_canal(site, canal)) else { return false };
+    wv.navigate(url).is_ok()
+}
+
+/// Título e texto do aviso de live que começou (`canal`: o da vez, numa fila).
+fn aviso_comecou(
+    acc: &Account,
+    site: Site,
+    canal: Option<&str>,
+    acao: &Acao,
+    grupo_desativado: bool,
+) -> (String, String) {
     let pagina = match acao {
         _ if grupo_desativado && acc.paused => "O grupo está desativado: a página continua fechada.",
         Acao::Abrir => "A página abriu sozinha para ganhar os pontos.",
@@ -326,7 +460,8 @@ fn aviso_comecou(acc: &Account, site: Site, acao: &Acao, grupo_desativado: bool)
         _ if acc.paused => "A página está pausada: abra para assistir.",
         _ => "A página já está aberta.",
     };
-    ("🔴 {name} está ao vivo".to_string(), format!("A live na {} começou. {pagina}", site.nome()))
+    let de = canal.map(|c| format!(" de {c}")).unwrap_or_default();
+    ("🔴 {name} está ao vivo".to_string(), format!("A live{de} na {} começou. {pagina}", site.nome()))
 }
 
 /// Marca (ou desmarca) a conta como fechada por estar offline.
@@ -345,16 +480,18 @@ fn marcar_offline(app: &AppHandle, id: &str, offline: bool) {
 
 /// Lê o saldo de pontos das lives abertas.
 fn ler_pontos(app: &AppHandle) {
-    let lives: Vec<(String, Site, String)> = {
+    let lives: Vec<(String, Site, String, bool)> = {
         let state = app.state::<AppState>();
         let accounts = state.accounts.lock().unwrap();
         accounts
             .iter()
             .filter(|a| !a.paused)
-            .filter_map(|a| canal(&a.url).map(|(s, c)| (a.id.clone(), s, c)))
+            .filter_map(|a| canal(&a.url).map(|(s, c)| (a.id.clone(), s, c, !a.fila.is_empty())))
             .collect()
     };
-    for (id, site, canal) in lives {
+    for (id, site, canal, em_fila) in lives {
+        // Numa fila, cada canal tem o seu saldo.
+        let chave = if em_fila { format!("{id}/{canal}") } else { id.clone() };
         let Some(wv) = app.get_webview(&webview_label(&id)) else { continue };
         let js = match site {
             Site::Twitch => PONTOS_JS.to_string(),
@@ -366,14 +503,18 @@ fn ler_pontos(app: &AppHandle) {
             // Vazio: o botão some com o chat escondido (Twitch), não logado ou o
             // canal sem pontos (Kick). Fica o último valor.
             let Some(pontos) = mostrar_pontos(site, &lido) else { return };
-            handle.state::<crate::pontos::Pontos>().registrar(&id, &lido);
+            handle.state::<crate::pontos::Pontos>().registrar(&chave, &lido);
             let lives = handle.state::<Lives>();
-            let mut mapa = lives.0.lock().unwrap();
+            let mut mapa = lives.estados.lock().unwrap();
             let e = mapa.entry(id.clone()).or_insert_with(|| Estado {
                 id: id.clone(),
                 site: site.nome(),
+                canal: canal.clone(),
                 ..Default::default()
             });
+            if e.canal != canal {
+                return; // a fila trocou de canal enquanto lia
+            }
             if e.pontos != pontos {
                 e.pontos = pontos;
                 emitir(&handle, e);
@@ -397,13 +538,18 @@ fn mostrar_pontos(site: Site, lido: &str) -> Option<String> {
 
 pub fn start(app: AppHandle) {
     let handle = app.clone();
+    let (tx, rx) = mpsc::channel();
+    *app.state::<Lives>().acordar.lock().unwrap() = Some(tx);
     thread::spawn(move || {
         crate::celular::instalar_cripto();
         let Ok(cliente) = reqwest::Client::builder().timeout(TIMEOUT).user_agent(UA).build() else { return };
         thread::sleep(Duration::from_secs(5));
         loop {
             conferir(&handle, &cliente);
-            thread::sleep(intervalo());
+            // Espera a próxima rodada ou um pedido para conferir já.
+            if let Ok(()) = rx.recv_timeout(intervalo()) {
+                while rx.try_recv().is_ok() {}
+            }
         }
     });
     thread::spawn(move || loop {
@@ -415,7 +561,7 @@ pub fn start(app: AppHandle) {
 /// O que já se sabe das lives (a interface pede ao abrir).
 #[tauri::command]
 pub fn lives_estado(lives: tauri::State<'_, Lives>) -> Vec<Estado> {
-    lives.0.lock().unwrap().values().cloned().collect()
+    lives.estados.lock().unwrap().values().cloned().collect()
 }
 
 #[cfg(test)]
@@ -442,6 +588,7 @@ mod tests {
             grupo_pausada: false,
             solta: false,
             janela: None,
+            fila: Vec::new(),
         }
     }
 
@@ -523,15 +670,58 @@ mod tests {
     #[test]
     fn aviso_de_live_que_comecou() {
         let mut a = conta("https://www.twitch.tv/gaules");
-        let (titulo, corpo) = aviso_comecou(&a, Site::Twitch, &Acao::Recarregar, false);
+        let (titulo, corpo) = aviso_comecou(&a, Site::Twitch, None, &Acao::Recarregar, false);
         assert_eq!(titulo, "🔴 {name} está ao vivo");
         assert_eq!(corpo, "A live na Twitch começou. A página recarregou para pegar a live.");
+        let (_, corpo) = aviso_comecou(&a, Site::Twitch, Some("gaules"), &Acao::Recarregar, false);
+        assert_eq!(corpo, "A live de gaules na Twitch começou. A página recarregou para pegar a live.");
         a.paused = true;
-        let (_, corpo) = aviso_comecou(&a, Site::Kick, &Acao::Abrir, false);
+        let (_, corpo) = aviso_comecou(&a, Site::Kick, None, &Acao::Abrir, false);
         assert_eq!(corpo, "A live na Kick começou. A página abriu sozinha para ganhar os pontos.");
-        let (_, corpo) = aviso_comecou(&a, Site::Kick, &Acao::Abrir, true);
+        let (_, corpo) = aviso_comecou(&a, Site::Kick, None, &Acao::Abrir, true);
         assert!(corpo.ends_with("O grupo está desativado: a página continua fechada."));
-        let (_, corpo) = aviso_comecou(&a, Site::Twitch, &Acao::Nada, false);
+        let (_, corpo) = aviso_comecou(&a, Site::Twitch, None, &Acao::Nada, false);
         assert!(corpo.ends_with("A página está pausada: abra para assistir."));
+    }
+
+    fn r(c: &str, v: Result<bool, &str>) -> (String, Result<bool, String>) {
+        (c.to_string(), v.map_err(str::to_string))
+    }
+
+    #[test]
+    fn fila_mostra_o_primeiro_ao_vivo() {
+        // O de cima está ao vivo: é ele, mesmo com outros no ar.
+        let todos = [r("a", Ok(true)), r("b", Ok(true))];
+        assert_eq!(da_vez(&todos), Some("a"));
+        // O de cima caiu (ou não respondeu): passa para o próximo.
+        let caiu = [r("a", Ok(false)), r("b", Err("tempo esgotado")), r("c", Ok(true))];
+        assert_eq!(da_vez(&caiu), Some("c"));
+        assert_eq!(situacao(&caiu), Ok(true));
+        // Todos offline: a conta está offline (vale a opção de offline).
+        let nenhum = [r("a", Ok(false)), r("b", Err("x"))];
+        assert_eq!(da_vez(&nenhum), None);
+        assert_eq!(situacao(&nenhum), Ok(false));
+        // Nenhum respondeu: não dá para saber.
+        assert!(situacao(&[r("a", Err("x")), r("b", Err("y"))]).is_err());
+        // Sem fila (um canal só): igual a antes.
+        assert_eq!(situacao(&[r("a", Ok(false))]), Ok(false));
+    }
+
+    #[test]
+    fn fila_escrita_pela_pessoa() {
+        let f = |linhas: &[&str]| {
+            normalizar_fila(Site::Twitch, &linhas.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            f(&["Gaules", "  @casimiro ", "", "https://www.twitch.tv/alanzoka", "twitch.tv/gaules"]),
+            Ok(vec!["gaules".to_string(), "casimiro".into(), "alanzoka".into()])
+        );
+        assert_eq!(f(&[]), Ok(vec![]));
+        assert!(f(&["kick.com/xqc"]).unwrap_err().contains("só aceita canais da Twitch"));
+        assert!(f(&["twitch.tv/directory"]).is_err());
+        assert!(f(&["nome com espaço"]).is_err());
+        let muitos: Vec<String> = (0..=MAX_FILA).map(|i| format!("c{i}")).collect();
+        assert!(normalizar_fila(Site::Kick, &muitos).is_err());
+        assert_eq!(url_do_canal(Site::Kick, "xqc"), "https://kick.com/xqc");
     }
 }

@@ -15,6 +15,7 @@ Navegador multi-conta para jogos idle, para Linux, Windows e macOS (Tauri 2).
   - O vídeo começa na **menor qualidade** (160p), que gasta bem menos CPU; dá para trocar no player.
   - O cartão mostra **ao vivo** ou **offline** (conferido a cada 2 minutos, sem abrir a página) e o saldo de pontos do canal (na Kick, só logado e se o canal tiver pontos ligados).
   - No ⚙ da live, "Quando o canal estiver offline": **fechar a página e abrir quando a live começar** (padrão; não gasta memória nem CPU) ou **manter a página aberta**. Abrir na mão um canal offline vale até a próxima live acabar.
+  - **Fila de canais**: no ⚙ da live, em "Fila de canais", escreva um canal por linha, do mais importante para o menos (todos do mesmo site). A conta continua sendo uma página só e mostra o primeiro canal da fila que estiver ao vivo: quando a live acaba ou cai, passa para o próximo; quando um canal mais acima entra ao vivo, volta para ele. Com todos offline, vale a opção de offline da conta. O cartão mostra qual canal está passando (ex.: "Assistindo gaules (2º da fila)"), e no resumo diário os pontos de todos os canais da fila são somados.
   - O baú de bônus da Twitch não é clicado sozinho.
 - **Barra lateral recolhível**: o botão no canto de cima recolhe a barra lateral num trilho fino, só com o número e o status de cada conta (clique para expandir).
 - **Barra de título própria**: a barra de cima faz o papel da barra de título (arrastar move a janela, dois cliques maximizam), com os botões de minimizar, maximizar e fechar do lado e na ordem que o sistema usa. No macOS ficam os botões coloridos do sistema.
@@ -160,7 +161,7 @@ Remover uma conta pelo app apaga também a sessão dela.
 | `src-tauri/src/backup.rs` | Backup e restauração automática do `accounts.json` (com testes) |
 | `src-tauri/src/transferir.rs` | Exportar e importar a lista de contas (com testes) |
 | `src-tauri/src/tray.rs` | Ícone na bandeja, menu e abrir com o sistema |
-| `src-tauri/src/lives.rs` | Lives da Twitch e da Kick: canal pela URL, sessão por site, ao vivo/offline, menor qualidade e pontos (com testes) |
+| `src-tauri/src/lives.rs` | Lives da Twitch e da Kick: canal pela URL, sessão por site, ao vivo/offline, fila de canais, menor qualidade e pontos (com testes) |
 | `src-tauri/src/abas.rs` | Abas: criar, renomear, remover, trocar e mover conta de aba (com testes) |
 | `src-tauri/src/janela.rs` | Botões da barra de título própria, no lado e na ordem do sistema (com testes) |
 | `src-tauri/src/links.rs` | Decide se uma nova janela abre no app ou no navegador padrão (com testes) |

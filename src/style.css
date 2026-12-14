@@ -80,7 +80,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.primary { background: var(--accent); color: #fff; font-weight: 500; }
 button.primary:hover { background: #5ea8ff; }
 
-input, select {
+input, select, textarea {
   font: inherit;
   color: var(--text-primary);
   background: var(--bg-base);
@@ -91,8 +91,9 @@ input, select {
   outline: none;
   min-width: 0;
 }
-input:focus, select:focus { border-color: var(--accent); }
-input::placeholder { color: var(--text-tertiary); }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--text-tertiary); }
+textarea { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; }
 select {
   cursor: pointer;
   appearance: none;

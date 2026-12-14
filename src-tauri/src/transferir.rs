@@ -61,6 +61,9 @@ struct Conta {
     /// Pausa programada do grupo ("" sem).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     grupo_pausa: String,
+    /// Live: fila de canais.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    fila: Vec<String>,
 }
 
 fn um() -> f64 {
@@ -99,6 +102,7 @@ fn exportar(contas: &[Account], abas: &[Aba]) -> String {
                 offline_fechar: crate::lives::canal(&a.url).map(|_| a.offline_fechar),
                 grupo_desativado: aba_da_conta(a).is_some_and(|x| x.desativada),
                 grupo_pausa: aba_da_conta(a).map(|x| x.pause_at.clone()).unwrap_or_default(),
+                fila: a.fila.clone(),
             })
             .collect(),
     };
@@ -134,6 +138,11 @@ fn importar(
             continue;
         }
         let live = crate::lives::canal(&url).is_some();
+        // Fila inválida (editada à mão) fica de fora; menos de dois canais não é fila.
+        let fila = crate::lives::canal(&url)
+            .and_then(|(site, _)| crate::lives::normalizar_fila(site, &c.fila).ok())
+            .filter(|f| f.len() >= 2)
+            .unwrap_or_default();
         // Aba criada agora herda o desativado do arquivo; aba que já existe fica como está.
         let aba = if c.aba.trim().is_empty() {
             destino.to_string()
@@ -168,6 +177,7 @@ fn importar(
             grupo_pausada: fechada,
             solta: false,
             janela: None,
+            fila,
         });
     }
     Ok((novas, puladas))
@@ -303,6 +313,7 @@ mod tests {
             grupo_pausada: false,
             solta: false,
             janela: None,
+            fila: Vec::new(),
         }
     }
 

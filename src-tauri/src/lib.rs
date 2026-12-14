@@ -141,6 +141,10 @@ pub struct Account {
     /// Onde ficava a janela própria da última vez.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub janela: Option<soltas::Geometria>,
+    /// Live: canais do mesmo site em ordem de prioridade; a página mostra o
+    /// primeiro ao vivo, e `url` é o da vez (vazia: só o canal de `url`; ver `lives.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fila: Vec<String>,
 }
 
 /// Opções de economia (quadros por segundo fora de vista; 0 = desligada).
@@ -163,6 +167,9 @@ struct Edicao {
     economia: u32,
     #[serde(default)]
     offline_fechar: bool,
+    /// Live: fila de canais como a pessoa escreveu (um por item).
+    #[serde(default)]
+    fila: Vec<String>,
 }
 
 fn default_zoom() -> f64 {
@@ -802,6 +809,7 @@ async fn add_account(app: AppHandle, name: String, url: String) -> Result<Accoun
         grupo_pausada: fechada,
         solta: false,
         janela: None,
+        fila: Vec::new(),
     };
 
     if !fechada {
@@ -1004,7 +1012,7 @@ fn hide_to_tray(app: &AppHandle) {
 /// Edita nome, recargas e retomada de uma conta.
 #[tauri::command]
 fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, String> {
-    let Edicao { name, reload_hours, retake, reload_mem_mb, pause_at, economia, offline_fechar } = edit;
+    let Edicao { name, reload_hours, retake, reload_mem_mb, pause_at, economia, offline_fechar, fila } = edit;
     let name = name.trim();
     if name.is_empty() {
         return Err("Informe um nome para a conta".into());
@@ -1027,6 +1035,23 @@ fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, S
             .iter_mut()
             .find(|a| a.id == id)
             .ok_or("conta não encontrada")?;
+        // Live: a fila de canais. Um canal só não é fila: vira o canal da conta.
+        let mut ir_para = None;
+        let mut fila_mudou = false;
+        if let Some((site, atual)) = lives::canal(&acc.url) {
+            let mut nova = lives::normalizar_fila(site, &fila)?;
+            let canal = match nova.len() {
+                0 => None,
+                1 => nova.pop(),
+                _ => (!nova.contains(&atual)).then(|| nova[0].clone()),
+            };
+            fila_mudou = acc.fila != nova;
+            acc.fila = nova;
+            if let Some(c) = canal.filter(|c| *c != atual) {
+                acc.url = lives::url_do_canal(site, &c);
+                ir_para = (!acc.paused).then_some((site, c));
+            }
+        }
         let schedule_changed = acc.reload_hours != reload_hours;
         // O script com a economia entra quando a página é criada: recria a conta.
         let recriar = acc.economia != economia && !acc.paused;
@@ -1039,6 +1064,7 @@ fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, S
         acc.offline_fechar = offline_fechar;
         let updated = acc.clone();
         state.save(&accounts)?;
+        drop(accounts);
         if schedule_changed {
             // O novo intervalo conta a partir de agora.
             app.state::<Scheduler>().touch(&id);
@@ -1048,6 +1074,12 @@ fn update_account(app: AppHandle, id: String, edit: Edicao) -> Result<Account, S
             let app = app.clone();
             let id = id.clone();
             std::thread::spawn(move || respawn_account(&app, &id));
+        } else if let Some((site, canal)) = &ir_para {
+            lives::navegar(&app, &id, *site, canal);
+        }
+        if fila_mudou || ir_para.is_some() {
+            // Confere já qual canal da fila está ao vivo.
+            lives::conferir_agora(&app);
         }
         updated
     };

@@ -85,9 +85,11 @@ type Account = {
   grupo_pausada: boolean;
   /** Pausada por um horário (da conta ou do grupo). */
   auto_paused: boolean;
+  /** Live: canais em ordem de prioridade (ausente: só o canal do endereço). */
+  fila?: string[];
 };
 /** Ao vivo ou offline (null: ainda não conferiu) e pontos do canal. */
-type Live = { id: string; site: "Twitch" | "Kick"; ao_vivo: boolean | null; pontos: string };
+type Live = { id: string; site: "Twitch" | "Kick"; ao_vivo: boolean | null; pontos: string; /** Canal que a página mostra. */ canal: string };
 type Aba = { id: string; nome: string; desativada?: boolean; /** "" ou "23:00-07:00". */ pause_at?: string };
 type Settings = {
   notifications: boolean;
@@ -240,6 +242,8 @@ const editAba = $<HTMLSelectElement>("edit-aba");
 const editAbaField = $<HTMLDivElement>("edit-aba-field");
 const editOffline = $<HTMLSelectElement>("edit-offline");
 const editOfflineField = $<HTMLDivElement>("edit-offline-field");
+const editFila = $<HTMLTextAreaElement>("edit-fila");
+const editFilaField = $<HTMLLabelElement>("edit-fila-field");
 const editRetakeField = $<HTMLDivElement>("edit-retake-field");
 const configForm = $<HTMLFormElement>("config-form");
 const contasQtd = $<HTMLSpanElement>("contas-qtd");
@@ -418,6 +422,16 @@ function siteDe(acc: Account): "Twitch" | "Kick" | null {
     return null;
   }
 }
+/** Nome do canal no endereço da live ("" se não é a página de um canal). */
+function canalDe(acc: Account) {
+  try {
+    const partes = new URL(acc.url).pathname.split("/").filter(Boolean);
+    return partes.length === 1 ? partes[0].toLowerCase() : "";
+  } catch {
+    return "";
+  }
+}
+
 /** A conta é a página de um canal (uma live)? */
 function ehLive(acc: Account) {
   if (lives.has(acc.id)) return true;
@@ -651,6 +665,9 @@ function openEditor(acc: Account) {
   const live = ehLive(acc);
   editOfflineField.hidden = !live;
   editOffline.value = acc.offline_fechar ? "fechar" : "manter";
+  editFilaField.hidden = !live;
+  // Sem fila, começa pelo canal da conta: é só escrever os próximos embaixo.
+  editFila.value = (acc.fila?.length ? acc.fila : [canalDe(acc)].filter(Boolean)).join("\n");
   editRetakeField.hidden = live;
   const site = siteDe(acc);
   sairBtn.title = site
@@ -2235,7 +2252,14 @@ function renderCard(acc: Account, i: number) {
         ? `Pausada · o grupo dorme das ${doGrupo.replace("-", " às ")}`
         : STATUS_LABEL.paused;
   } else if (aoVivo === false && (!st || st.status === "ok")) {
-    l2.textContent = acc.offline_fechar ? "Offline · a página fecha na próxima live que acabar" : "Offline · página aberta";
+    const quem = acc.fila?.length ? "Nenhum canal da fila ao vivo" : "Offline";
+    l2.textContent = acc.offline_fechar ? `${quem} · a página fecha na próxima live que acabar` : `${quem} · página aberta`;
+  } else if (acc.fila?.length && aoVivo && (!st || st.status === "ok")) {
+    // Fila: qual canal está passando e a posição dele.
+    const canal = live?.canal || canalDe(acc);
+    const pos = acc.fila.indexOf(canal) + 1;
+    l2.textContent = `Assistindo ${canal}${pos ? ` (${pos}º da fila)` : ""}${live?.pontos ? ` · ${live.pontos} pontos` : ""}`;
+    l2.title = `Fila: ${acc.fila.join(" → ")}`;
   } else if (live?.pontos && (!st || st.status === "ok")) {
     l2.textContent = `Assistindo · ${live.pontos} pontos`;
     l2.title = "Pontos do canal (lidos da página a cada minuto)";
@@ -2982,6 +3006,7 @@ editForm.addEventListener("submit", async (e) => {
       pauseAt: editPause.value === "on" ? `${editPauseDe.value}-${editPauseAte.value}` : "",
       economia: Number(editEconomia.value),
       offlineFechar: editOffline.value === "fechar",
+      fila: editFilaField.hidden ? [] : editFila.value.split("\n"),
     },
   });
   if (!updated) return;
