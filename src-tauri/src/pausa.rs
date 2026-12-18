@@ -126,9 +126,9 @@ pub fn start(app: AppHandle) {
         let agora = chrono::Local::now().time();
         for (id, acao) in app.state::<Pausa>().decidir(&contas, agora) {
             #[cfg(debug_assertions)]
-            eprintln!("[idle-deck] conta {id}: pausa programada -> {acao:?}");
+            eprintln!("[quati] conta {id}: pausa programada -> {acao:?}");
             if let Err(e) = crate::pausar(&app, &id, acao == Acao::Pausar, true) {
-                eprintln!("[idle-deck] conta {id}: pausa programada falhou: {e}");
+                eprintln!("[quati] conta {id}: pausa programada falhou: {e}");
             }
         }
     });

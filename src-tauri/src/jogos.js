@@ -2,7 +2,7 @@
 // (página carregada, mas o jogo desconectado ou parado esperando o jogador).
 //
 // Roda só no frame principal, antes dos scripts da página. Para cada site conhecido
-// define `window.__idleDeckJogo()`, que o Quati consulta a cada 10s e devolve:
+// define `window.__quatiJogo()`, que o Quati consulta a cada 10s e devolve:
 //   "jogando"            no jogo, conectado ao servidor
 //   "entrando"           tela de login / carregando
 //   "tomada"             a conta foi aberta em outro lugar (o jogo parou de reconectar)
@@ -12,7 +12,7 @@
 // Em sites desconhecidos não define nada.
 (() => {
   if (window.top !== window) return;
-  const HOSTS = /*IDLE_DECK_HOSTS*/ ["pokeidle.io"];
+  const HOSTS = /*QUATI_HOSTS*/ ["pokeidle.io"];
   const host = location.hostname;
   if (!HOSTS.some((h) => host === h || host.endsWith("." + h))) return;
 
@@ -69,5 +69,5 @@
     return caiu ? "sem-conexao" : "jogando";
   };
 
-  Object.defineProperty(window, "__idleDeckJogo", { value: estado });
+  Object.defineProperty(window, "__quatiJogo", { value: estado });
 })();

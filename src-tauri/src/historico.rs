@@ -141,7 +141,7 @@ impl Historico {
         let Ok(json) = serde_json::to_string(contas) else { return };
         let tmp = self.arquivo.with_extension("json.tmp");
         if fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, &self.arquivo)).is_err() {
-            eprintln!("[idle-deck] não consegui salvar o histórico de quedas");
+            eprintln!("[quati] não consegui salvar o histórico de quedas");
         }
     }
 }
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn salva_e_le_de_volta() {
-        let dir = std::env::temp_dir().join(format!("idle-deck-hist-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("quati-hist-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let arquivo = dir.join("historico.json");
         let h = Historico::new(arquivo.clone());

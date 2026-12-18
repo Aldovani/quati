@@ -135,7 +135,7 @@ impl Disponibilidade {
         let Ok(json) = serde_json::to_string(&*self.contas.lock().unwrap()) else { return };
         let tmp = self.arquivo.with_extension("json.tmp");
         if fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, &self.arquivo)).is_err() {
-            eprintln!("[idle-deck] não consegui salvar a disponibilidade");
+            eprintln!("[quati] não consegui salvar a disponibilidade");
         }
     }
 }
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn salva_e_le_de_volta() {
-        let dir = std::env::temp_dir().join(format!("idle-deck-disp-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("quati-disp-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let arquivo = dir.join("disponibilidade.json");
         let d = Disponibilidade::new(arquivo.clone());

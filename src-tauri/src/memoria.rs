@@ -97,7 +97,7 @@ pub fn verificar(app: &AppHandle, usos: &[Uso]) {
     for (id, limite) in app.state::<Memoria>().verificar(usos, &limites, Instant::now()) {
         let Some(wv) = app.get_webview(&crate::webview_label(&id)) else { continue };
         #[cfg(debug_assertions)]
-        eprintln!("[idle-deck] conta {id}: passou de {}, reiniciando a página", fmt_mb(limite));
+        eprintln!("[quati] conta {id}: passou de {}, reiniciando a página", fmt_mb(limite));
         emit_status(app, &id, "loading", Some(format!("passou de {}, liberando a memória", fmt_mb(limite))));
         app.state::<crate::Scheduler>().touch(&id);
         // Recarregar não basta no Linux: o processo da página guarda a memória da

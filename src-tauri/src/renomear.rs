@@ -6,6 +6,10 @@
 //! `Quati` e não acha a antiga: o "abrir com o sistema" pareceria desligado e a
 //! entrada velha continuaria abrindo o executável antigo. Aqui a entrada antiga
 //! é trocada pela nova, uma vez.
+//!
+//! O executável também mudou de nome (`idle-deck` → `quati`), e a entrada de
+//! abrir com o sistema guarda o caminho dele: [`reapontar_autostart`] a grava
+//! de novo com o executável atual.
 
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_autostart::ManagerExt;
@@ -32,11 +36,27 @@ pub fn migrar_autostart<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     if let Err(e) = antiga.disable() {
-        eprintln!("[idle-deck] não consegui remover a entrada antiga de abrir com o sistema: {e}");
+        eprintln!("[quati] não consegui remover a entrada antiga de abrir com o sistema: {e}");
         return;
     }
     match app.autolaunch().enable() {
-        Ok(()) => eprintln!("[idle-deck] abrir com o sistema: entrada \"{NOME_ANTIGO}\" trocada pela nova"),
-        Err(e) => eprintln!("[idle-deck] não consegui ligar o abrir com o sistema com o nome novo: {e}"),
+        Ok(()) => eprintln!("[quati] abrir com o sistema: entrada \"{NOME_ANTIGO}\" trocada pela nova"),
+        Err(e) => eprintln!("[quati] não consegui ligar o abrir com o sistema com o nome novo: {e}"),
+    }
+}
+
+/// Regrava a entrada de abrir com o sistema com o caminho do executável atual,
+/// se ela estiver ligada. Depois da troca do nome do executável, a entrada
+/// antiga apontaria para um arquivo que não existe mais.
+pub fn reapontar_autostart<R: Runtime>(app: &AppHandle<R>) {
+    if app.config().identifier != ID_INSTALADO {
+        return;
+    }
+    let autostart = app.autolaunch();
+    if !autostart.is_enabled().unwrap_or(false) {
+        return;
+    }
+    if let Err(e) = autostart.enable() {
+        eprintln!("[quati] não consegui regravar a entrada de abrir com o sistema: {e}");
     }
 }

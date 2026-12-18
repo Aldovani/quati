@@ -38,7 +38,8 @@
       "deb": {
         "conflicts": ["idle-deck"],
         "replaces": ["idle-deck"],
-        "provides": ["idle-deck"]
+        "provides": ["idle-deck"],
+        "files": { "/usr/bin/idle-deck": "linux/idle-deck" }
       }
     },
     "windows": {

@@ -1,7 +1,7 @@
 //! Atalhos de teclado.
 //!
 //! Na barra, `main.ts` chama o comando `shortcut`. Dentro das contas, `atalhos.js`
-//! abre `https://idle-deck.invalid/atalho/<ação>`, que o `on_new_window` da conta
+//! abre `https://quati.invalid/atalho/<ação>`, que o `on_new_window` da conta
 //! intercepta (`from_url`) e cancela. O domínio `.invalid` nunca existe de verdade.
 
 use tauri::{AppHandle, Emitter, Manager, Url};
@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, Url};
 use crate::{platform, relayout, reload_all, webview_label, AppState};
 
 pub const SCRIPT: &str = include_str!("atalhos.js");
-const HOST: &str = "idle-deck.invalid";
+const HOST: &str = "quati.invalid";
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Atalho {
@@ -133,11 +133,11 @@ mod tests {
     fn so_o_dominio_dos_atalhos_e_interceptado() {
         let u = |s: &str| Url::parse(s).unwrap();
         assert_eq!(
-            from_url(&u("https://idle-deck.invalid/atalho/recarregar")),
+            from_url(&u("https://quati.invalid/atalho/recarregar")),
             Some(Some(Atalho::Recarregar))
         );
-        assert_eq!(from_url(&u("https://idle-deck.invalid/outra-coisa")), Some(None));
+        assert_eq!(from_url(&u("https://quati.invalid/outra-coisa")), Some(None));
         assert_eq!(from_url(&u("https://pokeidle.io/atalho/recarregar")), None);
-        assert_eq!(from_url(&u("https://idle-deck.invalid.evil.com/atalho/grade")), None);
+        assert_eq!(from_url(&u("https://quati.invalid.evil.com/atalho/grade")), None);
     }
 }

@@ -63,7 +63,7 @@ pub fn start(app: AppHandle) {
     let marca = crate::registro::pasta().join(MARCA);
     let anterior = std::fs::read_to_string(&marca).ok();
     if !pode_medir(anterior.as_deref(), &versao) {
-        eprintln!("[idle-deck] medição de memória e CPU desligada: o app fechou durante uma medição nesta versão");
+        eprintln!("[quati] medição de memória e CPU desligada: o app fechou durante uma medição nesta versão");
         return;
     }
     let _ = PROTECAO.set((marca, versao));

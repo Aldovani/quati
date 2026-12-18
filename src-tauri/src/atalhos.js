@@ -1,7 +1,7 @@
 // Quati: atalhos de teclado que funcionam com o foco dentro do jogo.
 //
 // A página da conta não fala direto com o app. No atalho, este script abre um
-// endereço interno (https://idle-deck.invalid/atalho/<ação>) que o app intercepta
+// endereço interno (https://quati.invalid/atalho/<ação>) que o app intercepta
 // e cancela, então nada abre. Roda em todos os frames (jogos em iframe também).
 //
 //   Ctrl+1..9         expande a conta 1..9 (de novo: volta para a grade)
@@ -38,7 +38,7 @@
       // Captura antes do jogo: o atalho é do Quati.
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) abrir("https://idle-deck.invalid/atalho/" + a, "_blank");
+      if (!e.repeat) abrir("https://quati.invalid/atalho/" + a, "_blank");
     },
     true,
   );

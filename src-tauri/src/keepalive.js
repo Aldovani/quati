@@ -2,8 +2,8 @@
 // Objetivo: o jogo nunca "perceber" que está em segundo plano, para não pausar
 // nem desacelerar quando a janela é minimizada, coberta ou perde o foco.
 (() => {
-  if (window.__idleDeckKeepAlive) return;
-  Object.defineProperty(window, "__idleDeckKeepAlive", { value: true });
+  if (window.__quatiKeepAlive) return;
+  Object.defineProperty(window, "__quatiKeepAlive", { value: true });
 
   const D = Document.prototype;
   const hiddenDesc = Object.getOwnPropertyDescriptor(D, "hidden");

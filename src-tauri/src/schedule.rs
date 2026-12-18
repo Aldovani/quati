@@ -20,10 +20,10 @@ pub const ALLOWED_HOURS: &[u32] = &[0, 1, 2, 3, 4, 6, 8, 12, 24];
 const CHECK_EVERY: Duration = Duration::from_secs(30);
 
 /// Duração de "1 hora". Em desenvolvimento dá para encurtar com
-/// `IDLE_DECK_HOUR_SECS` (para testar sem esperar horas).
+/// `QUATI_HOUR_SECS` (para testar sem esperar horas).
 pub(crate) fn hour() -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(secs) = std::env::var("IDLE_DECK_HOUR_SECS")
+    if let Some(secs) = std::env::var("QUATI_HOUR_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
     {
@@ -80,7 +80,7 @@ pub fn start(app: AppHandle) {
             .collect();
         for id in app.state::<Scheduler>().due(&accounts) {
             #[cfg(debug_assertions)]
-            eprintln!("[idle-deck] conta {id}: recarga programada");
+            eprintln!("[quati] conta {id}: recarga programada");
             if let Some(wv) = app.get_webview(&webview_label(&id)) {
                 platform::hard_reload(&wv);
             }
