@@ -32,10 +32,10 @@ const RECOVER_AFTER: Duration = Duration::from_secs(60);
 const NEEDS_USER: &[&str] = &["taken", "blocked", "login"];
 
 /// Quanto tempo fora do ar antes de avisar. Em desenvolvimento dá para
-/// encurtar com `IDLE_DECK_ALERT_AFTER_SECS` (para testar).
+/// encurtar com `QUATI_ALERT_AFTER_SECS` (para testar).
 fn alert_after() -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(secs) = std::env::var("IDLE_DECK_ALERT_AFTER_SECS")
+    if let Some(secs) = std::env::var("QUATI_ALERT_AFTER_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
     {
@@ -234,7 +234,7 @@ pub fn notify_conta(app: &AppHandle, conta: Option<&str>, title: &str, body: &st
         builder = builder.extra(CONTA, id);
     }
     if let Err(e) = builder.show() {
-        eprintln!("[idle-deck] falha ao mostrar notificação: {e}");
+        eprintln!("[quati] falha ao mostrar notificação: {e}");
     }
 }
 

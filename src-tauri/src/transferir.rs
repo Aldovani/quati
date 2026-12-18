@@ -26,7 +26,9 @@ const VERSAO: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 struct Arquivo {
-    idle_deck: u32,
+    /// Versão do formato. Os arquivos de antes do nome novo usam `idle_deck`.
+    #[serde(alias = "idle_deck")]
+    quati: u32,
     contas: Vec<Conta>,
 }
 
@@ -85,7 +87,7 @@ fn exportar(contas: &[Account], abas: &[Aba]) -> String {
         aba_da_conta(a).map(|x| x.nome.clone()).unwrap_or_default()
     };
     let arquivo = Arquivo {
-        idle_deck: VERSAO,
+        quati: VERSAO,
         contas: contas
             .iter()
             .map(|a| Conta {
@@ -198,7 +200,7 @@ pub fn exportar_dialogo(app: &AppHandle) {
         .file()
         .set_directory(pasta_inicial(app))
         .set_title("Exportar contas do Quati")
-        .set_file_name("idle-deck-contas.json")
+        .set_file_name("quati-contas.json")
         .add_filter("Lista de contas", &["json"])
         .save_file(move |caminho| {
             let Some(caminho) = caminho.and_then(|c| c.into_path().ok()) else { return };
@@ -442,7 +444,7 @@ mod tests {
         assert!(!novas[0].offline_pausada); // estado do momento não viaja
         assert!(!novas[1].offline_fechar);
         // Arquivo sem o campo (versão anterior): live nova fecha quando offline.
-        let texto = r#"{"idle_deck":1,"contas":[{"name":"x","url":"https://kick.com/xqc"}]}"#;
+        let texto = r#"{"quati":1,"contas":[{"name":"x","url":"https://kick.com/xqc"}]}"#;
         let (novas, _) = importar(texto, &[], &mut vec![], "").unwrap();
         assert!(novas[0].offline_fechar);
     }

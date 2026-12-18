@@ -2,7 +2,7 @@
 //!
 //! - Antes de sobrescrever o arquivo, guarda uma cópia do conteúdo atual: no máximo
 //!   uma por hora, e sempre antes de remover uma conta. Ficam as 20 mais recentes.
-//! - As cópias ficam na pasta de dados (`.../share/app.idledeck.desktop/backups`),
+//! - As cópias ficam na pasta de dados (`~/.local/share/quati/backups`, `%APPDATA%\Quati\backups`),
 //!   separada da pasta de configuração onde está o `accounts.json`.
 //! - Ao abrir: se o `accounts.json` sumiu ou está corrompido, restaura a cópia mais
 //!   recente que esteja válida. O arquivo corrompido é renomeado, nunca apagado.
@@ -64,7 +64,7 @@ impl Backups {
         let Ok(current) = fs::read(file) else { return }; // ainda não existe
         match self.snapshot(&current, SystemTime::now()) {
             Ok(()) => *last = Some(SystemTime::now()),
-            Err(e) => eprintln!("[idle-deck] não consegui fazer backup das contas: {e}"),
+            Err(e) => eprintln!("[quati] não consegui fazer backup das contas: {e}"),
         }
     }
 
@@ -112,7 +112,7 @@ impl Backups {
             Ok(text) => match serde_json::from_str::<Vec<T>>(&text) {
                 Ok(list) => return (list, Origem::Arquivo),
                 Err(e) => {
-                    eprintln!("[idle-deck] {} corrompido: {e}", file.display());
+                    eprintln!("[quati] {} corrompido: {e}", file.display());
                     let ext = format!("json.corrompido-{}", millis(SystemTime::now()));
                     let moved = file.with_extension(ext);
                     match fs::rename(file, &moved) {
@@ -124,7 +124,7 @@ impl Backups {
             },
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => {
-                eprintln!("[idle-deck] não consegui ler {}: {e}", file.display());
+                eprintln!("[quati] não consegui ler {}: {e}", file.display());
                 None
             }
         };
@@ -169,7 +169,7 @@ mod tests {
         fn new() -> Self {
             static N: AtomicU32 = AtomicU32::new(0);
             let dir = std::env::temp_dir().join(format!(
-                "idle-deck-teste-backup-{}-{}",
+                "quati-teste-backup-{}-{}",
                 std::process::id(),
                 N.fetch_add(1, Ordering::SeqCst)
             ));

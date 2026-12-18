@@ -330,7 +330,7 @@ fn report_load(app: &AppHandle, origem: &Origem, accounts: &[Account]) {
         Origem::Restaurada { de, corrompido } => {
             let state = app.state::<AppState>();
             if let Err(e) = state.save(accounts) {
-                eprintln!("[idle-deck] não consegui salvar a lista restaurada: {e}");
+                eprintln!("[quati] não consegui salvar a lista restaurada: {e}");
             }
             let motivo = if corrompido.is_some() { "estava corrompida" } else { "não foi encontrada" };
             monitor::notify(
@@ -381,7 +381,7 @@ pub(crate) fn status_atual(app: &AppHandle, id: &str) -> Option<&'static str> {
 
 pub(crate) fn emit_status(app: &AppHandle, id: &str, status: &'static str, detail: Option<String>) {
     #[cfg(debug_assertions)]
-    eprintln!("[idle-deck] conta {id}: {status} {}", detail.as_deref().unwrap_or(""));
+    eprintln!("[quati] conta {id}: {status} {}", detail.as_deref().unwrap_or(""));
     if status == "loading" {
         if let Some(jogo) = app.try_state::<Jogo>() {
             jogo.reset(id);
@@ -425,7 +425,7 @@ pub(crate) fn offline_page(error: &str, retry_in: Duration) -> String {
 <div><div style="font-size:18px;font-weight:600;margin-bottom:6px">Sem conexão</div>
 <div style="color:#8b92a3;max-width:420px;padding:0 16px">{error}</div>
 <div style="margin-top:12px;color:#f0b429">Nova tentativa em <span id="s">{secs}</span>s</div></div>
-<script>window.__idleDeckOffline=true;let s={secs};setInterval(()=>{{if(s>0)document.getElementById("s").textContent=--s}},1000)</script>"#,
+<script>window.__quatiOffline=true;let s={secs};setInterval(()=>{{if(s>0)document.getElementById("s").textContent=--s}},1000)</script>"#,
         secs = retry_in.as_secs()
     )
 }
@@ -472,12 +472,12 @@ fn spawn_account(app: &AppHandle, window: &Window, acc: &Account) -> Result<(), 
             let external = links::open_externally(&game_url, &target);
             #[cfg(debug_assertions)]
             eprintln!(
-                "[idle-deck] nova janela {target} -> {}",
+                "[quati] nova janela {target} -> {}",
                 if external { "navegador padrão" } else { "dentro do app" }
             );
             if external {
                 if let Err(e) = opener_app.opener().open_url(target.as_str(), None::<&str>) {
-                    eprintln!("[idle-deck] não consegui abrir {target} no navegador: {e}");
+                    eprintln!("[quati] não consegui abrir {target} no navegador: {e}");
                 }
                 NewWindowResponse::Deny
             } else {
@@ -559,7 +559,7 @@ pub(crate) fn respawn_account(app: &AppHandle, id: &str) {
         .cloned();
     let (Some(acc), Some(window)) = (acc, app.get_window("main")) else { return };
     if let Err(e) = spawn_account(app, &window, &acc) {
-        eprintln!("[idle-deck] falha ao recriar conta {}: {e}", acc.name);
+        eprintln!("[quati] falha ao recriar conta {}: {e}", acc.name);
     }
     soltas::depois_de_recriar(app, id);
     relayout(app);
@@ -755,7 +755,7 @@ fn acompanhar_area_visivel(app: &AppHandle, window: &tauri::Window) {
         }
         #[cfg(debug_assertions)]
         if let Some(Ok(t)) = app.get_window("main").map(|w| w.inner_size()) {
-            eprintln!("[idle-deck] área visível {}x{} (inner_size {}x{})", alloc.width(), alloc.height(), t.width, t.height);
+            eprintln!("[quati] área visível {}x{} (inner_size {}x{})", alloc.width(), alloc.height(), t.width, t.height);
         }
         // Fora da alocação do GTK: mexer nas webviews aqui dentro pede outra alocação.
         let app = app.clone();
@@ -1125,7 +1125,7 @@ fn sair_da_conta(app: AppHandle, id: String) -> Result<(), String> {
         let _ = wv.navigate("about:blank".parse().expect("url fixa"));
         std::thread::sleep(Duration::from_millis(800));
         if let Err(e) = wv.clear_all_browsing_data() {
-            eprintln!("[idle-deck] não consegui apagar os dados da conta {id}: {e}");
+            eprintln!("[quati] não consegui apagar os dados da conta {id}: {e}");
         }
         // A limpeza termina sozinha, sem avisar: dá um tempo antes de abrir o jogo.
         std::thread::sleep(Duration::from_secs(2));
@@ -1498,9 +1498,10 @@ pub fn run() {
             let pastas = pastas::get();
             registro::iniciar(&pastas.logs);
             for linha in mudanca {
-                eprintln!("[idle-deck] {linha}");
+                eprintln!("[quati] {linha}");
             }
             renomear::migrar_autostart(app.handle());
+            renomear::reapontar_autostart(app.handle());
             let config_dir = pastas.config.clone();
             let data_dir = pastas.dados.clone();
             fs::create_dir_all(&config_dir)?;
@@ -1603,7 +1604,7 @@ pub fn run() {
             let handle = app.handle().clone();
             for acc in accounts.iter().filter(|a| !a.paused) {
                 if let Err(e) = spawn_account(&handle, &window, acc) {
-                    eprintln!("[idle-deck] falha ao abrir conta {}: {e}", acc.name);
+                    eprintln!("[quati] falha ao abrir conta {}: {e}", acc.name);
                 }
             }
             relayout(&handle);

@@ -194,7 +194,7 @@ fn atualizar(app: &AppHandle) {
             Ok(menu) => {
                 let _ = tray.set_menu(Some(menu));
             }
-            Err(e) => eprintln!("[idle-deck] não consegui montar o menu da bandeja: {e}"),
+            Err(e) => eprintln!("[quati] não consegui montar o menu da bandeja: {e}"),
         }
         let _ = tray.set_tooltip(Some(resumo(&atual.contas)));
     });
@@ -218,7 +218,7 @@ fn alternar_grupo(app: &AppHandle, id: String) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = crate::abas::ativar_aba(app.clone(), id, desativado).await {
-            eprintln!("[idle-deck] não consegui mudar o grupo: {e}");
+            eprintln!("[quati] não consegui mudar o grupo: {e}");
         }
         // O GTK já trocou a marca do item: refaz com o estado de verdade.
         refazer(&app);
@@ -259,7 +259,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
                     app.autolaunch().disable()
                 };
                 if let Err(e) = result {
-                    eprintln!("[idle-deck] falha ao configurar abrir com o sistema: {e}");
+                    eprintln!("[quati] falha ao configurar abrir com o sistema: {e}");
                 }
                 refazer(app);
             }

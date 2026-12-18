@@ -191,7 +191,7 @@ impl Pontos {
         let Ok(json) = serde_json::to_string(canais) else { return };
         let tmp = self.arquivo.with_extension("json.tmp");
         if fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, &self.arquivo)).is_err() {
-            eprintln!("[idle-deck] não consegui salvar os pontos das lives");
+            eprintln!("[quati] não consegui salvar os pontos das lives");
         }
     }
 }

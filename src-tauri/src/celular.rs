@@ -136,7 +136,7 @@ pub fn enviar(app: &AppHandle, titulo: &str, corpo: &str) {
     let (titulo, corpo) = (titulo.to_string(), corpo.to_string());
     tauri::async_runtime::spawn(async move {
         if let Err(e) = mandar(&destino, &titulo, &corpo).await {
-            eprintln!("[idle-deck] aviso no celular falhou: {e}");
+            eprintln!("[quati] aviso no celular falhou: {e}");
         }
     });
 }

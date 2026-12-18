@@ -77,13 +77,13 @@ const KICK_RESERVADOS: &[&str] = &[
 ];
 
 /// Em teste (debug), um servidor local faz o papel da Twitch ou da Kick:
-/// `IDLE_DECK_TWITCH_HOST=127.0.0.1:8781`.
+/// `QUATI_TWITCH_HOST=127.0.0.1:8781`.
 fn host_de_teste(site: Site) -> Option<String> {
     #[cfg(debug_assertions)]
     {
         let var = match site {
-            Site::Twitch => "IDLE_DECK_TWITCH_HOST",
-            Site::Kick => "IDLE_DECK_KICK_HOST",
+            Site::Twitch => "QUATI_TWITCH_HOST",
+            Site::Kick => "QUATI_KICK_HOST",
         };
         return std::env::var(var).ok().filter(|h| !h.is_empty());
     }
@@ -212,7 +212,7 @@ const PONTOS_JS: &str = r#"(function(){try{var e=document.querySelector('[data-t
 fn pontos_kick_js(canal: &str) -> String {
     let canal = serde_json::to_string(canal).unwrap_or_default();
     format!(
-        r#"(function(){{try{{var c={canal},k='__idleDeckPontos',a=window[k]||{{}},r=a.canal===c?a.saldo:'';
+        r#"(function(){{try{{var c={canal},k='__quatiPontos',a=window[k]||{{}},r=a.canal===c?a.saldo:'';
 var t=(document.cookie.match(/(?:^|; )session_token=([^;]*)/)||[])[1],h={{'Accept':'application/json'}};
 if(t)h['Authorization']='Bearer '+decodeURIComponent(t);
 fetch('/api/v2/channels/'+encodeURIComponent(c)+'/points',{{credentials:'include',headers:h}})
@@ -335,7 +335,7 @@ async fn ao_vivo(cliente: &reqwest::Client, site: Site, canal: &str) -> Result<b
 
 fn intervalo() -> Duration {
     #[cfg(debug_assertions)]
-    if let Some(s) = std::env::var("IDLE_DECK_LIVES_SEGUNDOS").ok().and_then(|s| s.parse().ok()) {
+    if let Some(s) = std::env::var("QUATI_LIVES_SEGUNDOS").ok().and_then(|s| s.parse().ok()) {
         return Duration::from_secs(s);
     }
     CHECK_EVERY
@@ -367,7 +367,7 @@ fn conferir(app: &AppHandle, cliente: &reqwest::Client) {
             })
             .collect();
         #[cfg(debug_assertions)]
-        eprintln!("[idle-deck] live {}: {resultados:?}", acc.id);
+        eprintln!("[quati] live {}: {resultados:?}", acc.id);
         let resultado = situacao(&resultados);
         // Fila: passa para o primeiro canal ao vivo.
         let troca = if acc.fila.is_empty() { None } else { da_vez(&resultados) }
@@ -429,7 +429,7 @@ fn conferir(app: &AppHandle, cliente: &reqwest::Client) {
             Acao::Abrir => {
                 marcar_offline(app, &acc.id, false);
                 if let Err(e) = pausar(app, &acc.id, false, false) {
-                    eprintln!("[idle-deck] não consegui abrir a live {}: {e}", acc.name);
+                    eprintln!("[quati] não consegui abrir a live {}: {e}", acc.name);
                 }
             }
             Acao::Recarregar => {
